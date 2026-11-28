@@ -1,0 +1,6 @@
+{
+  "name": "ENEM Master AI",
+  "description": "Plataforma inteligente de treino para o ENEM com questões reais, classificação TRI automática e diagnóstico cirúrgico de erros com IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
