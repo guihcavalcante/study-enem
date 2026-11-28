@@ -20,6 +20,12 @@ import {
   saveCachedClassifications,
   saveErrorsToStorage,
 } from './utils/storage';
+import {
+  classifyQuestionWithGemini,
+  diagnoseAttemptWithGemini,
+  fetchExamQuestions,
+  fetchExamsList,
+} from './utils/enemClient';
 import type {
   AlternativeLetter,
   AttemptRecord,
@@ -28,7 +34,6 @@ import type {
   EnemExamSummary,
   EnemQuestion,
   QuestionClassification,
-  QuestionsApiResponse,
   SavedErrorEntry,
   TriLevelFilter,
 } from './types/enem';
@@ -85,14 +90,13 @@ export default function App() {
   const classifyingIdsRef = useRef<Set<string>>(new Set());
   const diagnosticAnchorRef = useRef<HTMLDivElement | null>(null);
 
-  // Load exam years list once
+  // Load exam years list once (Express proxy or direct public ENEM API on GitHub Pages)
   useEffect(() => {
     let active = true;
-    fetch('/api/enem/exams')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { exams?: EnemExamSummary[] } | null) => {
-        if (active && data?.exams && data.exams.length > 0) {
-          setExams(data.exams);
+    fetchExamsList()
+      .then((list) => {
+        if (active && list.length > 0) {
+          setExams(list);
         }
       })
       .catch(() => {
@@ -124,26 +128,10 @@ export default function App() {
       setCurrentIndex(0);
 
       try {
-        const params = new URLSearchParams({
-          year: String(year),
-          discipline,
-        });
-        const response = await fetch(`/api/enem/questions?${params.toString()}`);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const data = (await response.json()) as QuestionsApiResponse;
-        if (Array.isArray(data.questions) && data.questions.length > 0) {
-          setQuestions(data.questions);
-          setDataSource(data.source);
-          setSourceNotice(data.notice ?? null);
-        } else {
-          setQuestions(FALLBACK_ENEM_QUESTIONS);
-          setDataSource('fallback');
-          setSourceNotice(
-            'Nenhuma questão retornada pela API externa. Exibindo banco local de questões reais.'
-          );
-        }
+        const data = await fetchExamQuestions(year, discipline);
+        setQuestions(data.questions);
+        setDataSource(data.source);
+        setSourceNotice(data.notice ?? null);
       } catch {
         setQuestions(FALLBACK_ENEM_QUESTIONS);
         setDataSource('fallback');
@@ -201,25 +189,14 @@ export default function App() {
     setIsClassifying(true);
     setClassificationError(null);
 
-    fetch('/api/gemini/classify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        questionId: activeQuestion.id,
-        title: activeQuestion.title,
-        discipline: activeQuestion.discipline,
-        context: activeQuestion.context,
-        alternativesIntroduction: activeQuestion.alternativesIntroduction,
-        alternatives: activeQuestion.alternatives,
-      }),
+    classifyQuestionWithGemini({
+      questionId: activeQuestion.id,
+      title: activeQuestion.title,
+      discipline: activeQuestion.discipline,
+      context: activeQuestion.context,
+      alternativesIntroduction: activeQuestion.alternativesIntroduction,
+      alternatives: activeQuestion.alternatives,
     })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Falha ao classificar questão via Gemini.');
-        }
-        return data as QuestionClassification;
-      })
       .then((result) => {
         if (cancelled) return;
         setClassifications((prev) => {
@@ -270,30 +247,20 @@ export default function App() {
       setDiagnosticError(null);
 
       try {
-        const response = await fetch('/api/gemini/diagnose', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: question.title,
-            discipline: question.discipline,
-            context: question.context,
-            alternativesIntroduction: question.alternativesIntroduction,
-            alternatives: question.alternatives,
-            correctAlternative: question.correctAlternative,
-            selectedLetter: letter,
-            isChute: chute,
-            timeSpentSeconds: timeSeconds,
-            nivelTri: classification.nivel_tri,
-            assuntoEspecifico: classification.assunto_especifico,
-          }),
+        const feedback = await diagnoseAttemptWithGemini({
+          title: question.title,
+          discipline: question.discipline,
+          context: question.context,
+          alternativesIntroduction: question.alternativesIntroduction,
+          alternatives: question.alternatives,
+          correctAlternative: question.correctAlternative,
+          selectedLetter: letter,
+          isChute: chute,
+          timeSpentSeconds: timeSeconds,
+          nivelTri: classification.nivel_tri,
+          assuntoEspecifico: classification.assunto_especifico,
         });
 
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error || 'Erro ao gerar diagnóstico cirúrgico.');
-        }
-
-        const feedback = data as DiagnosticFeedback;
         setDiagnostic(feedback);
 
         // If user already saved this entry to Caderno de Erros while loading, enrich it

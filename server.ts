@@ -327,6 +327,20 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  const allowedCorsOrigin = process.env.CORS_ORIGIN?.trim();
+  if (allowedCorsOrigin) {
+    app.use('/api', (req, res, next) => {
+      res.setHeader('Access-Control-Allow-Origin', allowedCorsOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+      next();
+    });
+  }
+
   app.get('/api/enem/exams', async (_req, res) => {
     const fallbackExams: EnemExamSummary[] = [
       { title: 'ENEM 2023', year: 2023 },
