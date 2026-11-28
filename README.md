@@ -14,6 +14,7 @@ O projeto já está configurado com `base: './'`, `public/.nojekyll`, `public/40
 ### Sobre a API do ENEM e o Gemini no GitHub Pages
 
 - **Questões reais do ENEM:** no GitHub Pages, o frontend consulta diretamente a API pública `https://api.enem.dev/v1/exams` (com CORS aberto) e ativa automaticamente o plano B com 5 questões reais embutidas caso a API externa demore.
+- **Modo Convidado + Nuvem (Firebase Auth & Firestore):** o aluno pode resolver questões imediatamente sem login (com persistência automática no `localStorage`). Ao clicar em **Entrar / Salvar Progresso na Nuvem** no topo, o histórico de tentativas, ofensiva, nota TRI e Caderno de Erros são mesclados automaticamente com o Firestore. O login com Google já vem habilitado; para usar também **E-mail e senha**, ative o provedor em **Firebase Console → Authentication → Sign-in method**.
 - **Recursos de IA (Gemini):** como o GitHub Pages hospeda apenas arquivos estáticos e a chave `GEMINI_API_KEY` nunca deve ser exposta no navegador, para habilitar a classificação e o diagnóstico cirúrgico via Gemini em produção:
   1. Hospede o servidor `server.ts` (ex.: Cloud Run, Render ou Railway) com `GEMINI_API_KEY` e `CORS_ORIGIN=https://<seu-usuario>.github.io`.
   2. No GitHub, acesse **Settings → Secrets and variables → Actions → Variables** e crie a variável `VITE_API_BASE_URL` apontando para a URL do seu servidor (ex.: `https://seu-backend.run.app`).

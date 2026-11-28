@@ -1,0 +1,286 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDiscipline(val) {
+      return val is string && val in ['linguagens', 'ciencias-humanas', 'ciencias-natureza', 'matematica'];
+    }
+
+    function isValidTriLevel(val) {
+      return val is string && val in ['Fácil', 'Médio', 'Difícil'];
+    }
+
+    function isValidLetter(val) {
+      return val is string && val in ['A', 'B', 'C', 'D', 'E'];
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttemptRecord(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'questionId',
+          'discipline',
+          'nivelTri',
+          'selectedLetter',
+          'correctAlternative',
+          'isCorrect',
+          'isChute',
+          'timeSpentSeconds',
+          'timestamp',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'questionId',
+          'discipline',
+          'nivelTri',
+          'selectedLetter',
+          'correctAlternative',
+          'isCorrect',
+          'isChute',
+          'timeSpentSeconds',
+          'timestamp',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.questionId)
+        && isValidDiscipline(data.discipline)
+        && isValidTriLevel(data.nivelTri)
+        && isValidLetter(data.selectedLetter)
+        && isValidLetter(data.correctAlternative)
+        && data.isCorrect is bool
+        && data.isChute is bool
+        && data.timeSpentSeconds is number
+        && data.timeSpentSeconds >= 0
+        && data.timeSpentSeconds <= 7200
+        && data.timestamp is number
+        && data.timestamp > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedError(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'questionId',
+          'savedAt',
+          'selectedLetter',
+          'correctAlternative',
+          'isCorrect',
+          'isChute',
+          'timeSpentSeconds',
+          'questionTitle',
+          'questionYear',
+          'questionIndex',
+          'questionDiscipline',
+          'questionContext',
+          'questionIntro',
+          'alternatives',
+          'assuntoEspecifico',
+          'nivelTri',
+          'habilidadeInep',
+          'diagAnaliseErro',
+          'diagAlertaTri',
+          'diagResolucao',
+          'diagConceitoChave',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'questionId',
+          'savedAt',
+          'selectedLetter',
+          'correctAlternative',
+          'isCorrect',
+          'isChute',
+          'timeSpentSeconds',
+          'questionTitle',
+          'questionYear',
+          'questionIndex',
+          'questionDiscipline',
+          'questionContext',
+          'questionIntro',
+          'alternatives',
+          'assuntoEspecifico',
+          'nivelTri',
+          'habilidadeInep',
+          'diagAnaliseErro',
+          'diagAlertaTri',
+          'diagResolucao',
+          'diagConceitoChave',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.questionId)
+        && data.savedAt is number
+        && data.savedAt > 0
+        && isValidLetter(data.selectedLetter)
+        && isValidLetter(data.correctAlternative)
+        && data.isCorrect is bool
+        && data.isChute is bool
+        && data.timeSpentSeconds is number
+        && data.timeSpentSeconds >= 0
+        && data.timeSpentSeconds <= 7200
+        && data.questionTitle is string
+        && data.questionTitle.size() >= 1
+        && data.questionTitle.size() <= 200
+        && data.questionYear is number
+        && data.questionYear >= 2009
+        && data.questionYear <= 2035
+        && data.questionIndex is number
+        && data.questionIndex >= 0
+        && data.questionIndex <= 300
+        && isValidDiscipline(data.questionDiscipline)
+        && data.questionContext is string
+        && data.questionContext.size() <= 12000
+        && data.questionIntro is string
+        && data.questionIntro.size() <= 4000
+        && data.alternatives is list
+        && data.alternatives.size() == 5
+        && data.alternatives[0] is map
+        && data.assuntoEspecifico is string
+        && data.assuntoEspecifico.size() >= 1
+        && data.assuntoEspecifico.size() <= 160
+        && isValidTriLevel(data.nivelTri)
+        && data.habilidadeInep is string
+        && data.habilidadeInep.size() >= 1
+        && data.habilidadeInep.size() <= 120
+        && data.diagAnaliseErro is string
+        && data.diagAnaliseErro.size() <= 4000
+        && data.diagAlertaTri is string
+        && data.diagAlertaTri.size() <= 4000
+        && data.diagResolucao is list
+        && data.diagResolucao.size() <= 10
+        && (data.diagResolucao.size() == 0 || data.diagResolucao[0] is string)
+        && data.diagConceitoChave is string
+        && data.diagConceitoChave.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} (PII Isolated, Owner-Only) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/attempts/{attemptId} ---
+      match /attempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(attemptId)
+          && isValidAttemptRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(attemptId);
+      }
+
+      // --- Subcollection: /users/{userId}/savedErrors/{errorId} ---
+      match /savedErrors/{errorId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(errorId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(errorId)
+          && isValidSavedError(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(errorId)
+          && isValidSavedError(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().questionId == existing().questionId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'diagAnaliseErro',
+              'diagAlertaTri',
+              'diagResolucao',
+              'diagConceitoChave',
+              'savedAt',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(errorId);
+      }
+    }
+  }
+}

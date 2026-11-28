@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const rulesContent = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+
+test('firestore.rules enforces default-deny catch-all and rules_version 2', () => {
+  assert.ok(rulesContent.includes("rules_version = '2';"));
+  assert.ok(rulesContent.includes('match /{document=**}'));
+  assert.ok(rulesContent.includes('allow read, write: if false;'));
+});
+
+test('firestore.rules enforces verified user ownership, Master Gate, and strict list guards', () => {
+  assert.ok(rulesContent.includes('request.auth.token.email_verified == true'));
+  assert.ok(rulesContent.includes('request.auth.uid == userId'));
+  assert.ok(rulesContent.includes('parentUserExists(userId)'));
+  assert.ok(rulesContent.includes('allow list: if false;'));
+  assert.ok(rulesContent.includes('allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;'));
+});
+
+test('firestore.rules enforces Anti-Update-Gap blueprints, strict timestamps, and affectedKeys allowlists', () => {
+  assert.ok(rulesContent.includes('isValidUserProfile(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidAttemptRecord(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidSavedError(incoming(), userId)'));
+  assert.ok(rulesContent.includes('incoming().createdAt == request.time'));
+  assert.ok(rulesContent.includes('incoming().updatedAt == request.time'));
+  assert.ok(rulesContent.includes('incoming().createdAt == existing().createdAt'));
+  assert.ok(rulesContent.includes('affectedKeys().hasOnly'));
+});

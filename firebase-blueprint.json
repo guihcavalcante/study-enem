@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private root document anchoring a student's cloud study progress in ENEM Master AI.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "AttemptRecord": {
+      "title": "AttemptRecord",
+      "description": "An immutable student answer attempt used to compute real-time TRI score and streak across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "nivelTri": {
+          "type": "string",
+          "enum": ["Fácil", "Médio", "Difícil"]
+        },
+        "selectedLetter": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "correctAlternative": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "isCorrect": {
+          "type": "boolean"
+        },
+        "isChute": {
+          "type": "boolean"
+        },
+        "timeSpentSeconds": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "questionId",
+        "discipline",
+        "nivelTri",
+        "selectedLetter",
+        "correctAlternative",
+        "isCorrect",
+        "isChute",
+        "timeSpentSeconds",
+        "timestamp",
+        "createdAt"
+      ]
+    },
+    "SavedErrorEntry": {
+      "title": "SavedErrorEntry",
+      "description": "A question saved in the student's Caderno de Erros along with its TRI classification and surgical diagnostic.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "savedAt": {
+          "type": "number"
+        },
+        "selectedLetter": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "correctAlternative": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "isCorrect": {
+          "type": "boolean"
+        },
+        "isChute": {
+          "type": "boolean"
+        },
+        "timeSpentSeconds": {
+          "type": "number"
+        },
+        "questionTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "questionYear": {
+          "type": "number"
+        },
+        "questionIndex": {
+          "type": "number"
+        },
+        "questionDiscipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "questionContext": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "questionIntro": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "alternatives": {
+          "type": "array"
+        },
+        "assuntoEspecifico": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "nivelTri": {
+          "type": "string",
+          "enum": ["Fácil", "Médio", "Difícil"]
+        },
+        "habilidadeInep": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "diagAnaliseErro": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "diagAlertaTri": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "diagResolucao": {
+          "type": "array"
+        },
+        "diagConceitoChave": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "questionId",
+        "savedAt",
+        "selectedLetter",
+        "correctAlternative",
+        "isCorrect",
+        "isChute",
+        "timeSpentSeconds",
+        "questionTitle",
+        "questionYear",
+        "questionIndex",
+        "questionDiscipline",
+        "questionContext",
+        "questionIntro",
+        "alternatives",
+        "assuntoEspecifico",
+        "nivelTri",
+        "habilidadeInep",
+        "diagAnaliseErro",
+        "diagAlertaTri",
+        "diagResolucao",
+        "diagConceitoChave",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student root profile anchoring cloud sync subcollections."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/AttemptRecord" },
+      "description": "Individual answered question attempts synced from LocalStorage and live practice."
+    },
+    "/users/{userId}/savedErrors/{errorId}": {
+      "schema": { "$ref": "#/entities/SavedErrorEntry" },
+      "description": "Caderno de Erros entries with TRI classification and Gemini diagnostic feedback."
+    }
+  }
+}

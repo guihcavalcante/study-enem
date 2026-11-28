@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, MailCheck, RefreshCw, X } from 'lucide-react';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { TopBar, type ActiveView } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { QuestionStage } from './components/QuestionStage';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
 import { ErrorNotebookView } from './components/ErrorNotebookView';
+import { AuthModal } from './components/AuthModal';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
+import { auth } from './lib/firebase';
 import {
   calculateStreak,
   calculateTriEstimate,
@@ -26,6 +34,13 @@ import {
   fetchExamQuestions,
   fetchExamsList,
 } from './utils/enemClient';
+import {
+  clearCloudAttempts,
+  deleteSavedErrorFromCloud,
+  saveAttemptToCloud,
+  syncLocalAndCloudProgress,
+  upsertSavedErrorToCloud,
+} from './utils/cloudSync';
 import type {
   AlternativeLetter,
   AttemptRecord,
@@ -49,6 +64,15 @@ const DEFAULT_EXAMS: EnemExamSummary[] = [
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('practice');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Optional Cloud Auth & Sync (Guest Mode works immediately via LocalStorage)
+  const [user, setUser] = useState<User | null>(null);
+  const [isEmailVerified, setIsEmailVerified] = useState<boolean>(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
+  const [isCheckingVerification, setIsCheckingVerification] = useState<boolean>(false);
+  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
   // Exam pool & filters
   const [exams, setExams] = useState<EnemExamSummary[]>(DEFAULT_EXAMS);
@@ -86,9 +110,90 @@ export default function App() {
   const [attempts, setAttempts] = useState<AttemptRecord[]>(() => loadAttempts());
   const [savedErrors, setSavedErrors] = useState<SavedErrorEntry[]>(() => loadSavedErrors());
 
-  // Avoid duplicate in-flight classification requests for the same question
+  // Refs for clean async sync & deduplication
   const classifyingIdsRef = useRef<Set<string>>(new Set());
   const diagnosticAnchorRef = useRef<HTMLDivElement | null>(null);
+  const syncedUidRef = useRef<string | null>(null);
+  const savedErrorsRef = useRef<SavedErrorEntry[]>(savedErrors);
+  const cloudUserRef = useRef<{ uid: string; emailVerified: boolean } | null>(null);
+
+  useEffect(() => {
+    savedErrorsRef.current = savedErrors;
+  }, [savedErrors]);
+
+  useEffect(() => {
+    cloudUserRef.current = user ? { uid: user.uid, emailVerified: isEmailVerified } : null;
+  }, [user, isEmailVerified]);
+
+  // Auto-dismiss transient cloud confirmation toast
+  useEffect(() => {
+    if (!cloudNotice) return;
+    const timer = window.setTimeout(() => setCloudNotice(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, [cloudNotice]);
+
+  // Bidirectional LocalStorage <-> Firestore sync upon verified login
+  const runCloudSync = useCallback(async (targetUser: User) => {
+    setIsSyncingCloud(true);
+    setCloudSyncError(null);
+    try {
+      const displayName =
+        targetUser.displayName?.trim() ||
+        targetUser.email?.split('@')[0] ||
+        'Estudante ENEM';
+      const result = await syncLocalAndCloudProgress(
+        targetUser.uid,
+        displayName,
+        loadAttempts(),
+        loadSavedErrors()
+      );
+      setAttempts(result.attempts);
+      saveAttemptsToStorage(result.attempts);
+      setSavedErrors(result.savedErrors);
+      saveErrorsToStorage(result.savedErrors);
+      syncedUidRef.current = targetUser.uid;
+
+      if (result.uploadedAttempts > 0 || result.uploadedErrors > 0) {
+        setCloudNotice(
+          `Progresso local sincronizado na nuvem (${result.uploadedAttempts} ${
+            result.uploadedAttempts === 1 ? 'questão' : 'questões'
+          } e ${result.uploadedErrors} ${
+            result.uploadedErrors === 1 ? 'item' : 'itens'
+          } do Caderno mesclados à sua conta).`
+        );
+      } else {
+        setCloudNotice('Conta conectada. Seu histórico e Caderno de Erros estão sincronizados.');
+      }
+    } catch {
+      setCloudSyncError(
+        'Não foi possível sincronizar com a nuvem agora. Seu progresso continua salvo localmente neste navegador.'
+      );
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, []);
+
+  // Listen to optional Firebase Authentication state (never blocks Guest Mode)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      const verified = Boolean(nextUser?.emailVerified);
+      setIsEmailVerified(verified);
+
+      if (!nextUser) {
+        syncedUidRef.current = null;
+        setCloudSyncError(null);
+        setIsSyncingCloud(false);
+        return;
+      }
+
+      if (verified && syncedUidRef.current !== nextUser.uid) {
+        void runCloudSync(nextUser);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [runCloudSync]);
 
   // Load exam years list once (Express proxy or direct public ENEM API on GitHub Pages)
   useEffect(() => {
@@ -264,14 +369,28 @@ export default function App() {
         setDiagnostic(feedback);
 
         // If user already saved this entry to Caderno de Erros while loading, enrich it
-        setSavedErrors((prev) => {
-          const idx = prev.findIndex((entry) => entry.question.id === question.id);
-          if (idx === -1) return prev;
-          const updated = [...prev];
-          updated[idx] = { ...updated[idx], diagnostic: feedback };
-          saveErrorsToStorage(updated);
-          return updated;
-        });
+        const existingIdx = savedErrorsRef.current.findIndex(
+          (entry) => entry.question.id === question.id
+        );
+        if (existingIdx !== -1) {
+          const updatedEntry: SavedErrorEntry = {
+            ...savedErrorsRef.current[existingIdx],
+            diagnostic: feedback,
+          };
+          const next = [...savedErrorsRef.current];
+          next[existingIdx] = updatedEntry;
+          setSavedErrors(next);
+          saveErrorsToStorage(next);
+
+          const activeCloudUser = cloudUserRef.current;
+          if (activeCloudUser?.emailVerified) {
+            void upsertSavedErrorToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+              setCloudSyncError(
+                'Não foi possível atualizar o diagnóstico na nuvem. Ele segue salvo localmente.'
+              );
+            });
+          }
+        }
       } catch (err: unknown) {
         setDiagnosticError(
           err instanceof Error
@@ -284,6 +403,53 @@ export default function App() {
     },
     []
   );
+
+  // Auth handlers
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      setCloudNotice(
+        'Você saiu da conta. Seus dados continuam salvos localmente no Modo Convidado.'
+      );
+    } catch {
+      setCloudSyncError('Não foi possível encerrar a sessão agora.');
+    }
+  };
+
+  const handleCheckEmailVerification = async () => {
+    if (!auth.currentUser) return;
+    setIsCheckingVerification(true);
+    setCloudSyncError(null);
+    try {
+      await auth.currentUser.reload();
+      if (auth.currentUser.emailVerified) {
+        setIsEmailVerified(true);
+        await runCloudSync(auth.currentUser);
+      } else {
+        setCloudNotice(
+          'Ainda não identificamos a confirmação do e-mail. Abra o link enviado à sua caixa de entrada e tente novamente.'
+        );
+      }
+    } catch {
+      setCloudSyncError('Não foi possível verificar o status do e-mail agora.');
+    } finally {
+      setIsCheckingVerification(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!auth.currentUser) return;
+    setIsCheckingVerification(true);
+    setCloudSyncError(null);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      setCloudNotice('Novo e-mail de confirmação enviado. Verifique sua caixa de entrada ou spam.');
+    } catch {
+      setCloudSyncError('Aguarde alguns instantes antes de reenviar o e-mail de confirmação.');
+    } finally {
+      setIsCheckingVerification(false);
+    }
+  };
 
   // Handlers
   const handleSelectLetter = (letter: AlternativeLetter) => {
@@ -334,6 +500,15 @@ export default function App() {
       return next;
     });
 
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void saveAttemptToCloud(activeCloudUser.uid, record).catch(() => {
+        setCloudSyncError(
+          'Não foi possível salvar esta tentativa na nuvem. Ela permanece salva localmente.'
+        );
+      });
+    }
+
     void requestSurgicalDiagnostic(
       activeQuestion,
       selectedLetter,
@@ -358,37 +533,57 @@ export default function App() {
   const handleSaveToNotebook = () => {
     if (!activeQuestion || !activeClassification || !selectedLetter) return;
 
-    setSavedErrors((prev) => {
-      const exists = prev.some((e) => e.question.id === activeQuestion.id);
-      if (exists) {
-        const next = prev.filter((e) => e.question.id !== activeQuestion.id);
-        saveErrorsToStorage(next);
-        return next;
-      }
+    const existing = savedErrorsRef.current.find((e) => e.question.id === activeQuestion.id);
+    const activeCloudUser = cloudUserRef.current;
 
-      const newEntry: SavedErrorEntry = {
-        id: `${activeQuestion.id}-${Date.now()}`,
-        savedAt: Date.now(),
-        question: activeQuestion,
-        classification: activeClassification,
-        selectedLetter,
-        isCorrect: selectedLetter === activeQuestion.correctAlternative,
-        isChute,
-        timeSpentSeconds: elapsedSeconds,
-        diagnostic,
-      };
-      const next = [newEntry, ...prev];
+    if (existing) {
+      const next = savedErrorsRef.current.filter((e) => e.question.id !== activeQuestion.id);
+      setSavedErrors(next);
       saveErrorsToStorage(next);
-      return next;
-    });
+      if (activeCloudUser?.emailVerified) {
+        void deleteSavedErrorFromCloud(activeCloudUser.uid, activeQuestion.id).catch(() => {
+          setCloudSyncError('Não foi possível remover o item da nuvem agora.');
+        });
+      }
+      return;
+    }
+
+    const newEntry: SavedErrorEntry = {
+      id: `${activeQuestion.id}-${Date.now()}`,
+      savedAt: Date.now(),
+      question: activeQuestion,
+      classification: activeClassification,
+      selectedLetter,
+      isCorrect: selectedLetter === activeQuestion.correctAlternative,
+      isChute,
+      timeSpentSeconds: elapsedSeconds,
+      diagnostic,
+    };
+    const next = [newEntry, ...savedErrorsRef.current];
+    setSavedErrors(next);
+    saveErrorsToStorage(next);
+
+    if (activeCloudUser?.emailVerified) {
+      void upsertSavedErrorToCloud(activeCloudUser.uid, newEntry).catch(() => {
+        setCloudSyncError(
+          'Item salvo localmente no Caderno de Erros, mas houve erro ao sincronizar com a nuvem.'
+        );
+      });
+    }
   };
 
   const handleRemoveNotebookEntry = (id: string) => {
-    setSavedErrors((prev) => {
-      const next = prev.filter((entry) => entry.id !== id);
-      saveErrorsToStorage(next);
-      return next;
-    });
+    const target = savedErrorsRef.current.find((entry) => entry.id === id);
+    const next = savedErrorsRef.current.filter((entry) => entry.id !== id);
+    setSavedErrors(next);
+    saveErrorsToStorage(next);
+
+    const activeCloudUser = cloudUserRef.current;
+    if (target && activeCloudUser?.emailVerified) {
+      void deleteSavedErrorFromCloud(activeCloudUser.uid, target.question.id).catch(() => {
+        setCloudSyncError('Não foi possível excluir o item da nuvem agora.');
+      });
+    }
   };
 
   const handleReviewFromNotebook = (entry: SavedErrorEntry) => {
@@ -427,6 +622,13 @@ export default function App() {
     setCurrentIndex(0);
     resetQuestionInteraction();
     setActiveView('practice');
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void clearCloudAttempts(activeCloudUser.uid).catch(() => {
+        setCloudSyncError('Não foi possível limpar o histórico da nuvem agora.');
+      });
+    }
   };
 
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
@@ -443,7 +645,10 @@ export default function App() {
         onChangeView={setActiveView}
         savedErrorsCount={savedErrors.length}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-        onResetSession={handleResetSession}
+        user={user}
+        isSyncingCloud={isSyncingCloud}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onSignOut={() => void handleSignOut()}
       />
 
       <div className="flex flex-1 min-w-0">
@@ -480,9 +685,88 @@ export default function App() {
           isOpenMobile={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           onResetFilters={handleResetFilters}
+          onResetSession={handleResetSession}
         />
 
         <main className="flex-1 min-w-0 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+          {/* Optional cloud verification / sync banners */}
+          {(user && !isEmailVerified) || cloudNotice || cloudSyncError ? (
+            <div className="mx-auto mb-5 max-w-4xl space-y-2.5">
+              {user && !isEmailVerified && (
+                <div
+                  role="status"
+                  className="flex flex-col gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/8 px-4 py-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-2">
+                    <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    <span>
+                      Confirme seu e-mail ({user.email}) para ativar a sincronização automática na
+                      nuvem. Enquanto isso, tudo segue salvo localmente.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isCheckingVerification}
+                      onClick={() => void handleCheckEmailVerification()}
+                      className="rounded-md bg-amber-400/20 px-2.5 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-400/30 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      Já confirmei meu e-mail
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCheckingVerification}
+                      onClick={() => void handleResendVerification()}
+                      className="text-amber-200/90 underline-offset-2 hover:underline disabled:opacity-50 whitespace-nowrap"
+                    >
+                      Reenviar link
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {cloudNotice && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-2.5 text-xs text-emerald-200"
+                >
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                    <span>{cloudNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCloudNotice(null)}
+                    aria-label="Fechar aviso"
+                    className="text-emerald-300/80 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {cloudSyncError && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                    <span>{cloudSyncError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCloudSyncError(null)}
+                    aria-label="Fechar aviso de erro"
+                    className="text-rose-300/80 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+
           {activeView === 'notebook' ? (
             <ErrorNotebookView
               entries={savedErrors}
@@ -603,6 +887,13 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        localAttemptsCount={attempts.length}
+        localErrorsCount={savedErrors.length}
+      />
     </div>
   );
 }

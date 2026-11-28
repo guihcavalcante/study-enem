@@ -22,6 +22,7 @@ interface SidebarProps {
   isOpenMobile: boolean;
   onCloseMobile: () => void;
   onResetFilters: () => void;
+  onResetSession: () => void;
 }
 
 const DISCIPLINES: DisciplineId[] = [
@@ -55,6 +56,7 @@ export function Sidebar({
   isOpenMobile,
   onCloseMobile,
   onResetFilters,
+  onResetSession,
 }: SidebarProps) {
   const triProgressPercent = Math.min(
     100,
@@ -293,6 +295,17 @@ export function Sidebar({
           </div>
         </div>
       </section>
+
+      <div className="mt-6 border-t border-[#1E2738] pt-4">
+        <button
+          type="button"
+          onClick={onResetSession}
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#232E42] bg-[#111725] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Reiniciar Simulado</span>
+        </button>
+      </div>
     </div>
   );
 
