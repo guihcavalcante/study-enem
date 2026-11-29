@@ -6,12 +6,14 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { TopBar, type ActiveView } from './components/TopBar';
+import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { QuestionStage } from './components/QuestionStage';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
 import { ErrorNotebookView } from './components/ErrorNotebookView';
 import { AuthModal } from './components/AuthModal';
+import { WelcomeGate } from './components/WelcomeGate';
+import { TopicPracticeView } from './components/TopicPracticeView';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
 import {
@@ -24,9 +26,12 @@ import {
   loadAttempts,
   loadCachedClassifications,
   loadSavedErrors,
+  loadSessionAccessMode,
   saveAttemptsToStorage,
   saveCachedClassifications,
   saveErrorsToStorage,
+  saveSessionAccessMode,
+  type AccessMode,
 } from './utils/storage';
 import {
   classifyQuestionWithGemini,
@@ -41,7 +46,9 @@ import {
   syncLocalAndCloudProgress,
   upsertSavedErrorToCloud,
 } from './utils/cloudSync';
+import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
 import type {
+  ActiveView,
   AlternativeLetter,
   AttemptRecord,
   DiagnosticFeedback,
@@ -62,7 +69,8 @@ const DEFAULT_EXAMS: EnemExamSummary[] = [
 ];
 
 export default function App() {
-  const [activeView, setActiveView] = useState<ActiveView>('practice');
+  const [accessMode, setAccessMode] = useState<AccessMode | null>(() => loadSessionAccessMode());
+  const [activeView, setActiveView] = useState<ActiveView>('topic');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Optional Cloud Auth & Sync (Guest Mode works immediately via LocalStorage)
@@ -187,6 +195,10 @@ export default function App() {
         return;
       }
 
+      // Signed-in user automatically enters the Hub in account mode
+      setAccessMode('account');
+      saveSessionAccessMode('account');
+
       if (verified && syncedUidRef.current !== nextUser.uid) {
         void runCloudSync(nextUser);
       }
@@ -195,8 +207,9 @@ export default function App() {
     return () => unsubscribe();
   }, [runCloudSync]);
 
-  // Load exam years list once (Express proxy or direct public ENEM API on GitHub Pages)
+  // Load exam years list once the user enters the platform
   useEffect(() => {
+    if (!accessMode && !user) return;
     let active = true;
     fetchExamsList()
       .then((list) => {
@@ -210,7 +223,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [accessMode, user]);
 
   // Reset active question state helper
   const resetQuestionInteraction = useCallback(() => {
@@ -251,8 +264,9 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!accessMode && !user) return;
     void fetchQuestions(selectedYear, selectedDiscipline);
-  }, [selectedYear, selectedDiscipline, fetchQuestions]);
+  }, [accessMode, user, selectedYear, selectedDiscipline, fetchQuestions]);
 
   // Filtered question stream (Area, TRI Level, Sniper Mode)
   const filteredQuestions = useMemo(
@@ -274,9 +288,9 @@ export default function App() {
     return classifications[activeQuestion.id] ?? getBaselineClassification(activeQuestion);
   }, [activeQuestion, classifications]);
 
-  // Silent Gemini classification when a question appears on screen
+  // Silent Gemini classification when a question appears on screen in Modo Simulado
   useEffect(() => {
-    if (!activeQuestion || activeView !== 'practice') return;
+    if (!activeQuestion || activeView !== 'exam') return;
 
     const existing = classifications[activeQuestion.id];
     if (existing?.classifiedBy === 'gemini') {
@@ -326,9 +340,9 @@ export default function App() {
     };
   }, [activeQuestion, activeView, classifications]);
 
-  // Live per-question timer (stops upon submitting or leaving practice view)
+  // Live per-question timer in Modo Simulado (stops upon submitting or leaving exam view)
   useEffect(() => {
-    if (activeView !== 'practice' || !activeQuestion || isSubmitted || isLoadingQuestions) {
+    if (activeView !== 'exam' || !activeQuestion || isSubmitted || isLoadingQuestions) {
       return;
     }
 
@@ -338,6 +352,113 @@ export default function App() {
 
     return () => window.clearInterval(interval);
   }, [activeView, activeQuestion, isSubmitted, isLoadingQuestions]);
+
+  // Shared persistence helpers across Treino por Assunto & Modo Simulado
+  const handleCacheClassification = useCallback(
+    (questionId: string, classification: QuestionClassification) => {
+      setClassifications((prev) => {
+        const next = { ...prev, [questionId]: classification };
+        saveCachedClassifications(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRecordAttempt = useCallback((record: AttemptRecord) => {
+    setAttempts((prev) => {
+      const next = [...prev, record];
+      saveAttemptsToStorage(next);
+      return next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void saveAttemptToCloud(activeCloudUser.uid, record).catch(() => {
+        setCloudSyncError(
+          'Não foi possível salvar esta tentativa na nuvem. Ela permanece salva localmente.'
+        );
+      });
+    }
+  }, []);
+
+  const handleEnrichSavedDiagnostic = useCallback(
+    (questionId: string, feedback: DiagnosticFeedback) => {
+      const existingIdx = savedErrorsRef.current.findIndex(
+        (entry) => entry.question.id === questionId
+      );
+      if (existingIdx === -1) return;
+
+      const updatedEntry: SavedErrorEntry = {
+        ...savedErrorsRef.current[existingIdx],
+        diagnostic: feedback,
+      };
+      const next = [...savedErrorsRef.current];
+      next[existingIdx] = updatedEntry;
+      setSavedErrors(next);
+      saveErrorsToStorage(next);
+
+      const activeCloudUser = cloudUserRef.current;
+      if (activeCloudUser?.emailVerified) {
+        void upsertSavedErrorToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+          setCloudSyncError(
+            'Não foi possível atualizar o diagnóstico na nuvem. Ele segue salvo localmente.'
+          );
+        });
+      }
+    },
+    []
+  );
+
+  const handleToggleSaveErrorPayload = useCallback(
+    (payload: {
+      question: EnemQuestion;
+      classification: QuestionClassification;
+      selectedLetter: AlternativeLetter;
+      isChute: boolean;
+      timeSpentSeconds: number;
+      diagnostic: DiagnosticFeedback | null;
+    }) => {
+      const existing = savedErrorsRef.current.find((e) => e.question.id === payload.question.id);
+      const activeCloudUser = cloudUserRef.current;
+
+      if (existing) {
+        const next = savedErrorsRef.current.filter((e) => e.question.id !== payload.question.id);
+        setSavedErrors(next);
+        saveErrorsToStorage(next);
+        if (activeCloudUser?.emailVerified) {
+          void deleteSavedErrorFromCloud(activeCloudUser.uid, payload.question.id).catch(() => {
+            setCloudSyncError('Não foi possível remover o item da nuvem agora.');
+          });
+        }
+        return;
+      }
+
+      const newEntry: SavedErrorEntry = {
+        id: `${payload.question.id}-${Date.now()}`,
+        savedAt: Date.now(),
+        question: payload.question,
+        classification: payload.classification,
+        selectedLetter: payload.selectedLetter,
+        isCorrect: payload.selectedLetter === payload.question.correctAlternative,
+        isChute: payload.isChute,
+        timeSpentSeconds: payload.timeSpentSeconds,
+        diagnostic: payload.diagnostic,
+      };
+      const next = [newEntry, ...savedErrorsRef.current];
+      setSavedErrors(next);
+      saveErrorsToStorage(next);
+
+      if (activeCloudUser?.emailVerified) {
+        void upsertSavedErrorToCloud(activeCloudUser.uid, newEntry).catch(() => {
+          setCloudSyncError(
+            'Item salvo localmente no Caderno de Erros, mas houve erro ao sincronizar com a nuvem.'
+          );
+        });
+      }
+    },
+    []
+  );
 
   // Request surgical diagnostic from Gemini server route
   const requestSurgicalDiagnostic = useCallback(
@@ -367,30 +488,7 @@ export default function App() {
         });
 
         setDiagnostic(feedback);
-
-        // If user already saved this entry to Caderno de Erros while loading, enrich it
-        const existingIdx = savedErrorsRef.current.findIndex(
-          (entry) => entry.question.id === question.id
-        );
-        if (existingIdx !== -1) {
-          const updatedEntry: SavedErrorEntry = {
-            ...savedErrorsRef.current[existingIdx],
-            diagnostic: feedback,
-          };
-          const next = [...savedErrorsRef.current];
-          next[existingIdx] = updatedEntry;
-          setSavedErrors(next);
-          saveErrorsToStorage(next);
-
-          const activeCloudUser = cloudUserRef.current;
-          if (activeCloudUser?.emailVerified) {
-            void upsertSavedErrorToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
-              setCloudSyncError(
-                'Não foi possível atualizar o diagnóstico na nuvem. Ele segue salvo localmente.'
-              );
-            });
-          }
-        }
+        handleEnrichSavedDiagnostic(question.id, feedback);
       } catch (err: unknown) {
         setDiagnosticError(
           err instanceof Error
@@ -401,7 +499,7 @@ export default function App() {
         setIsDiagnosing(false);
       }
     },
-    []
+    [handleEnrichSavedDiagnostic]
   );
 
   // Auth handlers
@@ -494,20 +592,7 @@ export default function App() {
       timestamp: Date.now(),
     };
 
-    setAttempts((prev) => {
-      const next = [...prev, record];
-      saveAttemptsToStorage(next);
-      return next;
-    });
-
-    const activeCloudUser = cloudUserRef.current;
-    if (activeCloudUser?.emailVerified) {
-      void saveAttemptToCloud(activeCloudUser.uid, record).catch(() => {
-        setCloudSyncError(
-          'Não foi possível salvar esta tentativa na nuvem. Ela permanece salva localmente.'
-        );
-      });
-    }
+    handleRecordAttempt(record);
 
     void requestSurgicalDiagnostic(
       activeQuestion,
@@ -532,44 +617,14 @@ export default function App() {
 
   const handleSaveToNotebook = () => {
     if (!activeQuestion || !activeClassification || !selectedLetter) return;
-
-    const existing = savedErrorsRef.current.find((e) => e.question.id === activeQuestion.id);
-    const activeCloudUser = cloudUserRef.current;
-
-    if (existing) {
-      const next = savedErrorsRef.current.filter((e) => e.question.id !== activeQuestion.id);
-      setSavedErrors(next);
-      saveErrorsToStorage(next);
-      if (activeCloudUser?.emailVerified) {
-        void deleteSavedErrorFromCloud(activeCloudUser.uid, activeQuestion.id).catch(() => {
-          setCloudSyncError('Não foi possível remover o item da nuvem agora.');
-        });
-      }
-      return;
-    }
-
-    const newEntry: SavedErrorEntry = {
-      id: `${activeQuestion.id}-${Date.now()}`,
-      savedAt: Date.now(),
+    handleToggleSaveErrorPayload({
       question: activeQuestion,
       classification: activeClassification,
       selectedLetter,
-      isCorrect: selectedLetter === activeQuestion.correctAlternative,
       isChute,
       timeSpentSeconds: elapsedSeconds,
       diagnostic,
-    };
-    const next = [newEntry, ...savedErrorsRef.current];
-    setSavedErrors(next);
-    saveErrorsToStorage(next);
-
-    if (activeCloudUser?.emailVerified) {
-      void upsertSavedErrorToCloud(activeCloudUser.uid, newEntry).catch(() => {
-        setCloudSyncError(
-          'Item salvo localmente no Caderno de Erros, mas houve erro ao sincronizar com a nuvem.'
-        );
-      });
-    }
+    });
   };
 
   const handleRemoveNotebookEntry = (id: string) => {
@@ -605,7 +660,7 @@ export default function App() {
       return next;
     });
     resetQuestionInteraction();
-    setActiveView('practice');
+    setActiveView('exam');
   };
 
   const handleResetFilters = () => {
@@ -621,7 +676,6 @@ export default function App() {
     saveAttemptsToStorage([]);
     setCurrentIndex(0);
     resetQuestionInteraction();
-    setActiveView('practice');
 
     const activeCloudUser = cloudUserRef.current;
     if (activeCloudUser?.emailVerified) {
@@ -631,6 +685,12 @@ export default function App() {
     }
   };
 
+  const handleContinueAsGuest = (initialView: ActiveView = 'topic') => {
+    saveSessionAccessMode('guest');
+    setAccessMode('guest');
+    setActiveView(initialView);
+  };
+
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
   const triEstimate = useMemo(() => calculateTriEstimate(attempts), [attempts]);
 
@@ -638,8 +698,89 @@ export default function App() {
     ? savedErrors.some((entry) => entry.question.id === activeQuestion.id)
     : false;
 
+  // Desktop keyboard shortcuts (A-E select, Enter submit, ArrowLeft/ArrowRight navigate)
+  const shortcutStateRef = useRef({
+    isModalOpen: false,
+    isPracticeView: true,
+    isSubmitted: false,
+    hasSelectedLetter: false,
+    canGoPrev: false,
+    onSelect: handleSelectLetter,
+    onSubmit: handleSubmitAnswer,
+    onNext: handleNextQuestion,
+    onPrev: handlePrevQuestion,
+  });
+
+  shortcutStateRef.current = {
+    isModalOpen: isAuthModalOpen || mobileSidebarOpen || (!accessMode && !user),
+    isPracticeView: activeView === 'exam' && !isLoadingQuestions && Boolean(activeQuestion),
+    isSubmitted,
+    hasSelectedLetter: Boolean(selectedLetter),
+    canGoPrev: safeIndex > 0,
+    onSelect: handleSelectLetter,
+    onSubmit: handleSubmitAnswer,
+    onNext: handleNextQuestion,
+    onPrev: handlePrevQuestion,
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const state = shortcutStateRef.current;
+      const action = resolvePracticeShortcut({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        targetTagName: target?.tagName ?? null,
+        targetIsContentEditable: Boolean(target?.isContentEditable),
+        isModalOpen: state.isModalOpen,
+        isPracticeView: state.isPracticeView,
+        isSubmitted: state.isSubmitted,
+        hasSelectedLetter: state.hasSelectedLetter,
+        canGoPrev: state.canGoPrev,
+      });
+
+      if (!action) return;
+
+      event.preventDefault();
+      if (action.type === 'select') {
+        state.onSelect(action.letter);
+      } else if (action.type === 'submit') {
+        state.onSubmit();
+      } else if (action.type === 'next') {
+        state.onNext();
+      } else if (action.type === 'prev') {
+        state.onPrev();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Porta de Entrada: exibe tela de boas-vindas se o usuário ainda não escolheu modo na sessão
+  if (!accessMode && !user) {
+    return (
+      <>
+        <WelcomeGate
+          localAttemptsCount={attempts.length}
+          localErrorsCount={savedErrors.length}
+          onContinueAsGuest={handleContinueAsGuest}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          localAttemptsCount={attempts.length}
+          localErrorsCount={savedErrors.length}
+        />
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-[#E6ECF5] flex flex-col">
+    <div className="min-h-screen bg-[#0B0F17] text-[#E6ECF5] flex flex-col overflow-x-clip">
       <TopBar
         activeView={activeView}
         onChangeView={setActiveView}
@@ -653,6 +794,9 @@ export default function App() {
 
       <div className="flex flex-1 min-w-0">
         <Sidebar
+          activeView={activeView}
+          onChangeView={setActiveView}
+          savedErrorsCount={savedErrors.length}
           exams={exams}
           selectedYear={selectedYear}
           onSelectYear={(year) => {
@@ -772,7 +916,17 @@ export default function App() {
               entries={savedErrors}
               onReviewQuestion={handleReviewFromNotebook}
               onRemoveEntry={handleRemoveNotebookEntry}
-              onGoToPractice={() => setActiveView('practice')}
+              onGoToPractice={() => setActiveView('topic')}
+            />
+          ) : activeView === 'topic' ? (
+            <TopicPracticeView
+              isModalOpen={isAuthModalOpen || mobileSidebarOpen}
+              savedErrors={savedErrors}
+              classifications={classifications}
+              onCacheClassification={handleCacheClassification}
+              onRecordAttempt={handleRecordAttempt}
+              onToggleSaveError={handleToggleSaveErrorPayload}
+              onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
             />
           ) : (
             <div className="mx-auto max-w-4xl">

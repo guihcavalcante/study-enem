@@ -1,3 +1,4 @@
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { FALLBACK_ENEM_QUESTIONS } from '../data/fallbackQuestions';
 import {
   DISCIPLINE_OFFSETS,
@@ -5,8 +6,18 @@ import {
   normalizeEnemQuestion,
   type RawEnemQuestion,
 } from './enemNormalizer';
+import {
+  expandTopicWithDictionary,
+  filterAndRankOfficialQuestionsByKeywords,
+  inferDisciplineFromTopic,
+  normalizeText,
+  sanitizeExpandedKeywords,
+  type TopicExpansion,
+} from './topicEngine';
+import { parseSemanticIndexDocument } from './semanticIndex';
 import type {
   AlternativeLetter,
+  ConcreteDiscipline,
   DiagnosticFeedback,
   DisciplineId,
   EnemAlternative,
@@ -14,20 +25,66 @@ import type {
   EnemQuestion,
   QuestionClassification,
   QuestionsApiResponse,
+  SemanticIndexDocument,
+  SemanticIndexItem,
   TriLevel,
 } from '../types/enem';
 
 const ENEM_PUBLIC_API = 'https://api.enem.dev/v1';
 const DIRECT_TIMEOUT_MS = 5500;
+const GEMINI_MODEL = 'gemini-4-hydrogen';
+
+const DEFAULT_EXAMS: EnemExamSummary[] = [
+  { title: 'ENEM 2023', year: 2023 },
+  { title: 'ENEM 2022', year: 2022 },
+  { title: 'ENEM 2021', year: 2021 },
+  { title: 'ENEM 2020', year: 2020 },
+  { title: 'ENEM 2019', year: 2019 },
+];
+
+interface CachedEntry<T> {
+  data: T;
+  expiresAt: number;
+}
+
+let examListCache: CachedEntry<EnemExamSummary[]> | null = null;
+const questionsCache = new Map<string, CachedEntry<EnemQuestion[]>>();
+
+function getConfiguredApiBase(): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) {
+    return String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '');
+  }
+  return '';
+}
+
+function getClientGeminiKey(): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GEMINI_API_KEY) {
+    const key = String(import.meta.env.VITE_GEMINI_API_KEY).trim();
+    if (key && key !== 'MY_GEMINI_API_KEY') {
+      return key;
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const stored =
+        window.localStorage.getItem('enem_master_gemini_key') ||
+        window.localStorage.getItem('gemini_api_key');
+      if (stored && stored.trim() && stored.trim() !== 'MY_GEMINI_API_KEY') {
+        return stored.trim();
+      }
+    } catch {
+      // Ignora indisponibilidade de storage
+    }
+  }
+  return '';
+}
+
+export function hasGeminiAvailable(): boolean {
+  return Boolean(getConfiguredApiBase() || getClientGeminiKey());
+}
 
 export function resolveApiUrl(path: string, apiBase?: string): string {
-  const configured =
-    apiBase !== undefined
-      ? apiBase
-      : typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
-      ? String(import.meta.env.VITE_API_BASE_URL)
-      : '';
-
+  const configured = apiBase !== undefined ? apiBase : getConfiguredApiBase();
   const trimmedBase = configured.trim().replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return trimmedBase ? `${trimmedBase}${normalizedPath}` : normalizedPath;
@@ -52,16 +109,24 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number): Promise<
 }
 
 export async function fetchExamsList(): Promise<EnemExamSummary[]> {
-  try {
-    const data = await fetchJsonWithTimeout<{ exams?: EnemExamSummary[] }>(
-      resolveApiUrl('/api/enem/exams'),
-      3500
-    );
-    if (Array.isArray(data.exams) && data.exams.length > 0) {
-      return data.exams;
+  if (examListCache && examListCache.expiresAt > Date.now()) {
+    return examListCache.data;
+  }
+
+  const externalBase = getConfiguredApiBase();
+  if (externalBase) {
+    try {
+      const data = await fetchJsonWithTimeout<{ exams?: EnemExamSummary[] }>(
+        resolveApiUrl('/api/enem/exams', externalBase),
+        3500
+      );
+      if (Array.isArray(data.exams) && data.exams.length > 0) {
+        examListCache = { data: data.exams, expiresAt: Date.now() + 1000 * 60 * 60 };
+        return data.exams;
+      }
+    } catch {
+      // Continua para consulta direta na API pública do ENEM
     }
-  } catch {
-    // Em hospedagem estática (GitHub Pages), consulta a API pública do ENEM diretamente
   }
 
   try {
@@ -75,19 +140,14 @@ export async function fetchExamsList(): Promise<EnemExamSummary[]> {
       .sort((a, b) => b.year - a.year)
       .slice(0, 8);
     if (exams.length > 0) {
+      examListCache = { data: exams, expiresAt: Date.now() + 1000 * 60 * 60 };
       return exams;
     }
   } catch {
     // Mantém lista padrão
   }
 
-  return [
-    { title: 'ENEM 2023', year: 2023 },
-    { title: 'ENEM 2022', year: 2022 },
-    { title: 'ENEM 2021', year: 2021 },
-    { title: 'ENEM 2020', year: 2020 },
-    { title: 'ENEM 2019', year: 2019 },
-  ];
+  return DEFAULT_EXAMS;
 }
 
 async function fetchQuestionsDirectlyFromPublicApi(
@@ -149,26 +209,46 @@ export async function fetchExamQuestions(
   year: number,
   discipline: DisciplineId
 ): Promise<QuestionsApiResponse> {
-  // 1. Tenta o proxy backend (ativo no AI Studio, dev local ou backend externo configurado em VITE_API_BASE_URL)
-  try {
-    const params = new URLSearchParams({
-      year: String(year),
-      discipline,
-    });
-    const data = await fetchJsonWithTimeout<QuestionsApiResponse>(
-      resolveApiUrl(`/api/enem/questions?${params.toString()}`),
-      4500
-    );
-    if (Array.isArray(data.questions) && data.questions.length > 0) {
-      return data;
+  const cacheKey = `${year}:${discipline}`;
+  const cached = questionsCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return {
+      questions: cached.data,
+      source: 'api',
+      year,
+      totalAvailable: cached.data.length,
+    };
+  }
+
+  const externalBase = getConfiguredApiBase();
+  if (externalBase) {
+    try {
+      const params = new URLSearchParams({ year: String(year), discipline });
+      const data = await fetchJsonWithTimeout<QuestionsApiResponse>(
+        resolveApiUrl(`/api/enem/questions?${params.toString()}`, externalBase),
+        4500
+      );
+      if (Array.isArray(data.questions) && data.questions.length > 0) {
+        if (data.source === 'api') {
+          questionsCache.set(cacheKey, {
+            data: data.questions,
+            expiresAt: Date.now() + 1000 * 60 * 30,
+          });
+        }
+        return data;
+      }
+    } catch {
+      // Continua para a API pública do ENEM
     }
-  } catch {
-    // 2. Modo estático (GitHub Pages): busca diretamente na API pública do ENEM (CORS habilitado)
   }
 
   try {
     const directQuestions = await fetchQuestionsDirectlyFromPublicApi(year, discipline);
     if (directQuestions.length > 0) {
+      questionsCache.set(cacheKey, {
+        data: directQuestions,
+        expiresAt: Date.now() + 1000 * 60 * 30,
+      });
       return {
         questions: directQuestions,
         source: 'api',
@@ -177,7 +257,7 @@ export async function fetchExamQuestions(
       };
     }
   } catch {
-    // 3. Plano B: 5 questões reais embutidas no app
+    // Plano B: 5 questões reais embutidas no app
   }
 
   const filteredFallback =
@@ -196,6 +276,88 @@ export async function fetchExamQuestions(
   };
 }
 
+function normalizeTriLevel(raw?: string): TriLevel {
+  const lower = (raw ?? '').toLowerCase();
+  if (lower.includes('fác') || lower.includes('fac')) return 'Fácil';
+  if (lower.includes('dif')) return 'Difícil';
+  return 'Médio';
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('429') ||
+    msg.includes('ETIMEDOUT') ||
+    msg.includes('fetch failed')
+  );
+}
+
+function formatGeminiError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+    return 'Chave da API do Gemini inválida ou sem permissão.';
+  }
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+    return 'Limite de requisições da API do Gemini atingido temporariamente. Tente novamente em instantes.';
+  }
+  if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand')) {
+    return 'O Gemini está com alta demanda momentânea. Clique em "Tentar novamente" em alguns segundos.';
+  }
+  return 'Não foi possível concluir a análise do Gemini no momento. Tente novamente.';
+}
+
+async function generateWithRetry(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+) {
+  const delays = [500, 1200];
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    const model =
+      attempt === delays.length && lastError && String(lastError).includes('503')
+        ? 'gemini-3.1-flash-lite'
+        : GEMINI_MODEL;
+
+    const config =
+      model === 'gemini-3.1-flash-lite' && params.config
+        ? { ...params.config, thinkingConfig: undefined }
+        : params.config;
+
+    try {
+      return await ai.models.generateContent({
+        ...params,
+        model,
+        config,
+      });
+    } catch (err) {
+      lastError = err;
+      if (!isTransientGeminiError(err) || attempt === delays.length) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+    }
+  }
+
+  throw lastError;
+}
+
+function createStaticGeminiClient(): GoogleGenAI | null {
+  const apiKey = getClientGeminiKey();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 interface ClassifyPayload {
   questionId: string;
   title: string;
@@ -208,25 +370,85 @@ interface ClassifyPayload {
 export async function classifyQuestionWithGemini(
   payload: ClassifyPayload
 ): Promise<QuestionClassification> {
-  const response = await fetch(resolveApiUrl('/api/gemini/classify'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const externalBase = getConfiguredApiBase();
+  if (externalBase) {
+    const response = await fetch(resolveApiUrl('/api/gemini/classify', externalBase), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
 
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) {
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('Resposta inválida do servidor de classificação Gemini.');
+    }
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || 'Falha ao classificar questão via Gemini.');
+    }
+    return data as QuestionClassification;
+  }
+
+  const ai = createStaticGeminiClient();
+  if (!ai) {
     throw new Error(
-      'Modo estático (GitHub Pages): conecte um servidor backend via VITE_API_BASE_URL para ativar a classificação Gemini.'
+      'Classificação automática via IA indisponível neste build estático sem VITE_GEMINI_API_KEY ou VITE_API_BASE_URL.'
     );
   }
 
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error || 'Falha ao classificar questão via Gemini.');
-  }
+  const altSummary = payload.alternatives
+    .map((a) => `${a.letter}) ${a.text ?? '[imagem]'}`)
+    .join('\n');
 
-  return data as QuestionClassification;
+  const prompt = `Classifique esta questão oficial do ENEM segundo a Matriz de Referência do INEP e a Teoria de Resposta ao Item (TRI).
+
+Questão: ${payload.title}
+Área: ${payload.discipline}
+Texto-base:
+${payload.context ?? '(sem texto-base)'}
+
+Enunciado:
+${payload.alternativesIntroduction ?? ''}
+
+Alternativas:
+${altSummary}
+
+Retorne estritamente em JSON com:
+- assunto_especifico: tema curricular específico em português (2 a 5 palavras).
+- nivel_tri: exatamente "Fácil", "Médio" ou "Difícil".
+- habilidade_inep: formato "H<número> - Competência <número>".`;
+
+  try {
+    const response = await generateWithRetry(ai, {
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'Você é um especialista sênior em psicometria TRI e na Matriz de Referência oficial do ENEM/INEP. Responda apenas em JSON válido e conciso em português do Brasil.',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            assunto_especifico: { type: Type.STRING },
+            nivel_tri: { type: Type.STRING },
+            habilidade_inep: { type: Type.STRING },
+          },
+          required: ['assunto_especifico', 'nivel_tri', 'habilidade_inep'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<QuestionClassification>;
+    return {
+      assunto_especifico: parsed.assunto_especifico?.trim() || 'Interpretação e Análise',
+      nivel_tri: normalizeTriLevel(parsed.nivel_tri),
+      habilidade_inep: parsed.habilidade_inep?.trim() || 'H15 - Competência 4',
+      classifiedBy: 'gemini',
+    };
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
 }
 
 interface DiagnosePayload {
@@ -246,23 +468,535 @@ interface DiagnosePayload {
 export async function diagnoseAttemptWithGemini(
   payload: DiagnosePayload
 ): Promise<DiagnosticFeedback> {
-  const response = await fetch(resolveApiUrl('/api/gemini/diagnose'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const externalBase = getConfiguredApiBase();
+  if (externalBase) {
+    const response = await fetch(resolveApiUrl('/api/gemini/diagnose', externalBase), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
 
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) {
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('Resposta inválida do servidor de diagnóstico Gemini.');
+    }
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || 'Erro ao gerar diagnóstico cirúrgico.');
+    }
+    return data as DiagnosticFeedback;
+  }
+
+  const ai = createStaticGeminiClient();
+  if (!ai) {
     throw new Error(
-      'Modo estático (GitHub Pages): para gerar diagnósticos cirúrgicos com Gemini, publique o servidor Express (server.ts) e configure VITE_API_BASE_URL nas variáveis do repositório.'
+      'Diagnóstico cirúrgico com Gemini inativo neste build estático. Configure VITE_API_BASE_URL (proxy recomendado) ou VITE_GEMINI_API_KEY nas variáveis do projeto para ativar a IA.'
     );
   }
 
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error || 'Erro ao gerar diagnóstico cirúrgico.');
+  const isCorrect = payload.selectedLetter === payload.correctAlternative;
+  const altSummary = payload.alternatives
+    .map((a) => `${a.letter}) ${a.text ?? '[imagem]'}`)
+    .join('\n');
+
+  const prompt = `Faça um diagnóstico pedagógico cirúrgico de alta performance para um vestibulando do ENEM.
+
+Questão: ${payload.title}
+Área: ${payload.discipline}
+Assunto: ${payload.assuntoEspecifico}
+Nível TRI estimado: ${payload.nivelTri}
+
+Texto-base:
+${payload.context ?? '(sem texto-base)'}
+
+Enunciado:
+${payload.alternativesIntroduction ?? ''}
+
+Alternativas:
+${altSummary}
+
+Dados da tentativa do aluno:
+- Gabarito oficial: ${payload.correctAlternative}
+- Alternativa marcada pelo aluno: ${payload.selectedLetter} (${isCorrect ? 'ACERTOU' : 'ERROU'})
+- Aluno marcou como CHUTE? ${payload.isChute ? 'SIM' : 'NÃO'}
+- Tempo gasto na questão: ${payload.timeSpentSeconds} segundos
+
+Instruções obrigatórias (direto ao ponto, sem enrolação, português do Brasil):
+1. analise_erro: Se o aluno errou, identifique qual distrator do ENEM na alternativa ${payload.selectedLetter} o induziu ao erro. Se acertou, explique por que ${payload.correctAlternative} neutraliza o principal distrator (e alerte se marcou como chute).
+2. alerta_tri: Avalie o impacto na coerência da nota TRI considerando nível (${payload.nivelTri}), acerto/erro, chute (${payload.isChute ? 'sim' : 'não'}) e tempo (${payload.timeSpentSeconds}s).
+3. resolucao_passo_a_passo: Lista de 3 a 4 passos curtos e objetivos para resolver com rapidez.
+4. conceito_chave: Uma frase curta sintetizando a regra/conceito a memorizar.`;
+
+  try {
+    const response = await generateWithRetry(ai, {
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'Você é um mentor especialista em aprovação no ENEM e análise de distratores da banca INEP/Cebraspe. Seja cirúrgico, claro, empático e direto ao ponto.',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            analise_erro: { type: Type.STRING },
+            alerta_tri: { type: Type.STRING },
+            resolucao_passo_a_passo: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            conceito_chave: { type: Type.STRING },
+          },
+          required: ['analise_erro', 'alerta_tri', 'resolucao_passo_a_passo', 'conceito_chave'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<DiagnosticFeedback>;
+    return {
+      analise_erro: parsed.analise_erro?.trim() || 'Análise de distrator indisponível.',
+      alerta_tri: parsed.alerta_tri?.trim() || 'Mantenha a constância nas questões fáceis e médias.',
+      resolucao_passo_a_passo:
+        Array.isArray(parsed.resolucao_passo_a_passo) && parsed.resolucao_passo_a_passo.length > 0
+          ? parsed.resolucao_passo_a_passo
+          : ['Releia o comando central do enunciado e relacione diretamente ao texto-base.'],
+      conceito_chave:
+        parsed.conceito_chave?.trim() || 'Leia o comando antes do texto-base para filtrar distratores.',
+    };
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
+const TOPIC_SCAN_YEARS = [2023, 2022, 2021, 2020, 2019, 2018, 2017] as const;
+const MULTI_YEAR_DISCIPLINE_OFFSETS: Record<ConcreteDiscipline, number> = {
+  linguagens: 1,
+  'ciencias-humanas': 45,
+  'ciencias-natureza': 90,
+  matematica: 135,
+};
+const TOPIC_CACHE_STORAGE_KEY = 'enem_master_topic_cache_v1';
+
+const multiYearDisciplineCache = new Map<ConcreteDiscipline, CachedEntry<EnemQuestion[]>>();
+const topicExpansionCache = new Map<string, TopicExpansion>();
+const topicSearchMemoryCache = new Map<string, TopicSearchResult>();
+
+export interface TopicSearchResult {
+  topic: string;
+  discipline: ConcreteDiscipline;
+  questions: EnemQuestion[];
+  expandedKeywords: string[];
+  yearsScanned: number[];
+  expansionSource: 'gemini' | 'dictionary';
+}
+
+function readTopicCacheFromSession(normalizedKey: string): TopicSearchResult | null {
+  const inMem = topicSearchMemoryCache.get(normalizedKey);
+  if (inMem) return inMem;
+
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(TOPIC_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, TopicSearchResult>;
+    const entry = map[normalizedKey];
+    if (entry && Array.isArray(entry.questions)) {
+      topicSearchMemoryCache.set(normalizedKey, entry);
+      return entry;
+    }
+  } catch {
+    // Ignora storage indisponível ou corrompido
+  }
+  return null;
+}
+
+function writeTopicCacheToSession(normalizedKey: string, result: TopicSearchResult): void {
+  topicSearchMemoryCache.set(normalizedKey, result);
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(TOPIC_CACHE_STORAGE_KEY);
+    const map: Record<string, TopicSearchResult> = raw
+      ? (JSON.parse(raw) as Record<string, TopicSearchResult>)
+      : {};
+    map[normalizedKey] = result;
+    // Mantém os últimos 12 tópicos pesquisados no sessionStorage para evitar estourar cota
+    const keys = Object.keys(map);
+    if (keys.length > 12) {
+      delete map[keys[0]];
+    }
+    window.sessionStorage.setItem(TOPIC_CACHE_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignora limite de quota do sessionStorage (cache em memória segue ativo)
+  }
+}
+
+/**
+ * 1. Expansão de Palavras-Chave com Gemini (com fallback automático para dicionário ENEM):
+ * Identifica a disciplina exata da API e gera de 8 a 12 termos, expressões e símbolos
+ * reais que aparecem nos enunciados do ENEM sobre o assunto pedido.
+ */
+export async function expandTopicKeywordsWithGemini(rawTopic: string): Promise<TopicExpansion> {
+  const topic = rawTopic.trim();
+  const cacheKey = normalizeText(topic);
+  const cached = topicExpansionCache.get(cacheKey);
+  if (cached) return cached;
+
+  const dictionaryFallback = expandTopicWithDictionary(topic);
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    topicExpansionCache.set(cacheKey, dictionaryFallback);
+    return dictionaryFallback;
   }
 
-  return data as DiagnosticFeedback;
+  const prompt = `Você é um especialista em buscas no banco oficial de provas do ENEM (INEP).
+Para o assunto de estudo: "${topic}"
+
+Retorne estritamente em JSON:
+1. discipline: a área exata da API do ENEM, sendo obrigatoriamente uma destas 4 strings:
+   "matematica", "ciencias-natureza", "ciencias-humanas" ou "linguagens".
+2. keywords: uma lista com 8 a 12 termos, palavras-chave curtas e símbolos REAIS que aparecem literalmente nos textos-base e enunciados de questões oficiais do ENEM sobre esse tema.
+Exemplos:
+- "Porcentagem e Razão" -> ["%", "por cento", "desconto", "acréscimo", "taxa", "proporcional", "razão", "escala", "índice", "fração"]
+- "Progressão Aritmética" -> ["progressão", "sequência", "termo", "razão", "constante", "regularidade", "padrão", "anual", "mensal"]
+- "Eletroquímica" -> ["pilha", "bateria", "eletrólise", "eletrodo", "cátodo", "ânodo", "oxidação", "redução", "elétrons", "corrosão"]`;
+
+  try {
+    const response = await generateWithRetry(ai, {
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'Responda apenas em JSON válido. Escolha palavras-chave concretas e frequentes em enunciados reais do ENEM em português do Brasil.',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            discipline: { type: Type.STRING },
+            keywords: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: ['discipline', 'keywords'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+      discipline?: string;
+      keywords?: unknown;
+    };
+
+    const allowedDisciplines: ConcreteDiscipline[] = [
+      'linguagens',
+      'ciencias-humanas',
+      'ciencias-natureza',
+      'matematica',
+    ];
+    const parsedDisc = normalizeDiscipline(parsed.discipline);
+    const discipline = allowedDisciplines.includes(parsedDisc)
+      ? parsedDisc
+      : dictionaryFallback.discipline;
+
+    const rawKeywords = Array.isArray(parsed.keywords)
+      ? parsed.keywords.filter((item): item is string => typeof item === 'string')
+      : [];
+    const keywords = sanitizeExpandedKeywords(rawKeywords, topic);
+
+    if (keywords.length >= 4) {
+      const expansion: TopicExpansion = {
+        discipline,
+        keywords,
+        source: 'gemini',
+      };
+      topicExpansionCache.set(cacheKey, expansion);
+      return expansion;
+    }
+  } catch {
+    // Recorre silenciosamente ao dicionário semântico local
+  }
+
+  topicExpansionCache.set(cacheKey, dictionaryFallback);
+  return dictionaryFallback;
 }
+
+/**
+ * 2. Varredura Paralela em Múltiplos Anos na ENEM API (2017–2023):
+ * Busca em paralelo os lotes completos da disciplina solicitada em 7 edições oficiais
+ * e mantém em cache na memória para filtragem instantânea.
+ */
+async function fetchMultiYearDisciplineQuestions(
+  discipline: ConcreteDiscipline
+): Promise<{ questions: EnemQuestion[]; yearsScanned: number[] }> {
+  const cached = multiYearDisciplineCache.get(discipline);
+  if (cached && cached.expiresAt > Date.now()) {
+    const yearsScanned = Array.from(new Set(cached.data.map((q) => q.year))).sort((a, b) => b - a);
+    return { questions: cached.data, yearsScanned };
+  }
+
+  const offset = MULTI_YEAR_DISCIPLINE_OFFSETS[discipline];
+
+  const settled = await Promise.allSettled(
+    TOPIC_SCAN_YEARS.map(async (year) => {
+      const payload = await fetchJsonWithTimeout<{ questions?: RawEnemQuestion[] }>(
+        `${ENEM_PUBLIC_API}/exams/${year}/questions?limit=50&offset=${offset}`,
+        7000
+      );
+      const validRaw = (payload.questions ?? []).filter(
+        (q) => normalizeDiscipline(q.discipline) === discipline
+      );
+      const normalized: EnemQuestion[] = [];
+      for (const raw of validRaw) {
+        const item = normalizeEnemQuestion(raw, year);
+        if (item) {
+          normalized.push({ ...item, origin: 'official-api' });
+        }
+      }
+      return { year, questions: normalized };
+    })
+  );
+
+  const seenIds = new Set<string>();
+  const allQuestions: EnemQuestion[] = [];
+  const yearsScanned: number[] = [];
+
+  for (const outcome of settled) {
+    if (outcome.status !== 'fulfilled') continue;
+    if (outcome.value.questions.length > 0) {
+      yearsScanned.push(outcome.value.year);
+    }
+    for (const q of outcome.value.questions) {
+      if (!seenIds.has(q.id)) {
+        seenIds.add(q.id);
+        allQuestions.push(q);
+      }
+    }
+  }
+
+  // Inclui também questões reais embutidas da mesma área caso a API externa tenha falhado parcialmente
+  if (allQuestions.length === 0) {
+    for (const fallbackQ of FALLBACK_ENEM_QUESTIONS) {
+      if (fallbackQ.discipline === discipline && !seenIds.has(fallbackQ.id)) {
+        seenIds.add(fallbackQ.id);
+        allQuestions.push({ ...fallbackQ, origin: 'official-fallback' });
+      }
+    }
+  } else {
+    multiYearDisciplineCache.set(discipline, {
+      data: allQuestions,
+      expiresAt: Date.now() + 1000 * 60 * 45,
+    });
+  }
+
+  return {
+    questions: allQuestions,
+    yearsScanned: yearsScanned.sort((a, b) => b - a),
+  };
+}
+
+/**
+ * Motor de Busca Profunda e Semântica do Módulo "Treino por Assunto":
+ * - Expande palavras-chave reais de enunciados via Gemini (ou dicionário inteligente local).
+ * - Varre em paralelo 7 edições oficiais do ENEM (2017–2023) na api.enem.dev.
+ * - Filtra e ordena exclusivamente questões oficiais reais que correspondam ao tema digitado.
+ * - Salva o resultado em memória e sessionStorage para navegação instantânea.
+ */
+export async function searchAndBuildTopicQuestions(rawTopic: string): Promise<TopicSearchResult> {
+  const topic = rawTopic.trim();
+  const normalizedKey = normalizeText(topic);
+
+  const cachedResult = readTopicCacheFromSession(normalizedKey);
+  if (cachedResult) {
+    return cachedResult;
+  }
+
+  // Dispara expansão semântica + varredura multi-ano em paralelo usando a disciplina inferida
+  const heuristicDiscipline = inferDisciplineFromTopic(topic);
+  const [expansion, preFetchedPool] = await Promise.all([
+    expandTopicKeywordsWithGemini(topic),
+    fetchMultiYearDisciplineQuestions(heuristicDiscipline),
+  ]);
+
+  const poolResult =
+    expansion.discipline === heuristicDiscipline
+      ? preFetchedPool
+      : await fetchMultiYearDisciplineQuestions(expansion.discipline);
+
+  const ranked = filterAndRankOfficialQuestionsByKeywords(
+    poolResult.questions,
+    topic,
+    expansion.keywords
+  );
+
+  const result: TopicSearchResult = {
+    topic,
+    discipline: expansion.discipline,
+    questions: ranked.map((item) => item.question),
+    expandedKeywords: expansion.keywords,
+    yearsScanned: poolResult.yearsScanned,
+    expansionSource: expansion.source,
+  };
+
+  // Só persiste no cache se encontrou questões oficiais reais (evita cachear falha transitória de rede)
+  if (result.questions.length > 0) {
+    writeTopicCacheToSession(normalizedKey, result);
+  }
+
+  return result;
+}
+
+const SINGLE_QUESTION_CACHE_KEY = 'enem_master_single_q_cache_v1';
+const singleQuestionMemoryCache = new Map<string, EnemQuestion>();
+const singleQuestionInFlight = new Map<string, Promise<EnemQuestion | null>>();
+let semanticIndexPromise: Promise<SemanticIndexDocument | null> | null = null;
+let semanticIndexData: SemanticIndexDocument | null = null;
+
+/**
+ * Carrega uma única vez o Índice Semântico pré-classificado (`./enem-index.json`)
+ * gerado automaticamente pelo GitHub Actions e mantido em `public/enem-index.json`.
+ */
+export async function loadSemanticIndex(): Promise<SemanticIndexDocument | null> {
+  if (semanticIndexData) return semanticIndexData;
+  if (semanticIndexPromise) return semanticIndexPromise;
+
+  semanticIndexPromise = (async () => {
+    try {
+      const response = await fetch('./enem-index.json', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) return null;
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json') && !contentType.includes('text/plain')) {
+        return null;
+      }
+      const raw = (await response.json()) as unknown;
+      const parsed = parseSemanticIndexDocument(raw);
+      if (parsed) {
+        semanticIndexData = parsed;
+      }
+      return parsed;
+    } catch {
+      return null;
+    } finally {
+      if (!semanticIndexData) {
+        semanticIndexPromise = null;
+      }
+    }
+  })();
+
+  return semanticIndexPromise;
+}
+
+function readSingleQuestionFromSession(key: string): EnemQuestion | null {
+  const mem = singleQuestionMemoryCache.get(key);
+  if (mem) return mem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SINGLE_QUESTION_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, EnemQuestion>;
+    const found = map[key];
+    if (found && found.id) {
+      singleQuestionMemoryCache.set(key, found);
+      return found;
+    }
+  } catch {
+    // Ignora storage indisponível
+  }
+  return null;
+}
+
+function writeSingleQuestionToSession(key: string, question: EnemQuestion): void {
+  singleQuestionMemoryCache.set(key, question);
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(SINGLE_QUESTION_CACHE_KEY);
+    const map: Record<string, EnemQuestion> = raw
+      ? (JSON.parse(raw) as Record<string, EnemQuestion>)
+      : {};
+    map[key] = question;
+    const keys = Object.keys(map);
+    if (keys.length > 60) {
+      delete map[keys[0]];
+    }
+    window.sessionStorage.setItem(SINGLE_QUESTION_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignora cota cheia do sessionStorage
+  }
+}
+
+function attachIndexClassification(
+  question: EnemQuestion,
+  indexMeta?: SemanticIndexItem,
+  isGeminiIndex = false
+): EnemQuestion {
+  if (!indexMeta) return question;
+  return {
+    ...question,
+    origin: 'official-api',
+    classification: {
+      assunto_especifico: indexMeta.assuntos[0] || question.classification?.assunto_especifico || 'ENEM Oficial',
+      nivel_tri: indexMeta.nivel_tri,
+      habilidade_inep: indexMeta.habilidade_inep,
+      classifiedBy: isGeminiIndex ? 'gemini' : 'baseline',
+    },
+  };
+}
+
+/**
+ * Busca instantaneamente o enunciado oficial completo pelo endpoint direto:
+ * `https://api.enem.dev/v1/exams/{year}/questions/{index}` com cache em memória e sessionStorage.
+ */
+export async function fetchOfficialQuestionByYearAndIndex(
+  year: number,
+  index: number,
+  indexMeta?: SemanticIndexItem,
+  isGeminiIndex = false
+): Promise<EnemQuestion | null> {
+  const cacheKey = `${year}-${index}`;
+  const cached = readSingleQuestionFromSession(cacheKey);
+  if (cached) {
+    return attachIndexClassification(cached, indexMeta, isGeminiIndex);
+  }
+
+  const pending = singleQuestionInFlight.get(cacheKey);
+  if (pending) {
+    const resolved = await pending;
+    return resolved ? attachIndexClassification(resolved, indexMeta, isGeminiIndex) : null;
+  }
+
+  const request = (async () => {
+    try {
+      const raw = await fetchJsonWithTimeout<RawEnemQuestion>(
+        `${ENEM_PUBLIC_API}/exams/${year}/questions/${index}`,
+        DIRECT_TIMEOUT_MS
+      );
+      const normalized = normalizeEnemQuestion(raw, year);
+      if (!normalized) return null;
+      const official: EnemQuestion = { ...normalized, origin: 'official-api' };
+      writeSingleQuestionToSession(cacheKey, official);
+      return official;
+    } catch {
+      return null;
+    } finally {
+      singleQuestionInFlight.delete(cacheKey);
+    }
+  })();
+
+  singleQuestionInFlight.set(cacheKey, request);
+  const resolved = await request;
+  return resolved ? attachIndexClassification(resolved, indexMeta, isGeminiIndex) : null;
+}
+
+/**
+ * Pré-carrega silenciosamente a próxima questão do índice em segundo plano
+ * para que o clique em "Próxima Questão deste Assunto" seja instantâneo.
+ */
+export function prefetchOfficialQuestion(
+  item: SemanticIndexItem | undefined,
+  isGeminiIndex = false
+): void {
+  if (!item) return;
+  void fetchOfficialQuestionByYearAndIndex(item.year, item.index, item, isGeminiIndex);
+}
+

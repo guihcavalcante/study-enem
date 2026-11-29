@@ -110,7 +110,7 @@ export function ErrorNotebookView({
           {filtered.map((entry) => (
             <article
               key={entry.id}
-              className="rounded-xl border border-[#202B3F] bg-[#101624] p-5 space-y-4"
+              className="rounded-xl border border-[#202B3F] bg-[#101624] p-4 sm:p-5 space-y-4 break-words [overflow-wrap:anywhere]"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1 min-w-0">

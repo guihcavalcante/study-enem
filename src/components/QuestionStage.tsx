@@ -43,6 +43,7 @@ interface QuestionStageProps {
   onSubmitAnswer: () => void;
   onNextQuestion: () => void;
   onPrevQuestion: () => void;
+  nextButtonLabel?: string;
 }
 
 function ResilientQuestionImage({ url, alt }: { url: string; alt: string }) {
@@ -58,13 +59,13 @@ function ResilientQuestionImage({ url, alt }: { url: string; alt: string }) {
   }
 
   return (
-    <figure className="my-4 overflow-hidden rounded-lg border border-[#222C3F] bg-white p-3">
+    <figure className="my-4 max-w-full overflow-x-auto rounded-lg border border-[#222C3F] bg-white p-2.5 sm:p-3">
       <img
         src={url}
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="mx-auto max-h-[360px] w-auto object-contain"
+        className="mx-auto max-h-[360px] max-w-full h-auto object-contain"
       />
     </figure>
   );
@@ -117,6 +118,7 @@ export function QuestionStage({
   onSubmitAnswer,
   onNextQuestion,
   onPrevQuestion,
+  nextButtonLabel = 'Próxima questão',
 }: QuestionStageProps) {
   const timerSeverity = getTimerSeverity(elapsedSeconds);
   const contextBlocks = parseEnemContextBlocks(question.context, question.files);
@@ -226,7 +228,7 @@ export function QuestionStage({
       </div>
 
       {/* Question Context & Stem */}
-      <div className="space-y-3.5 text-[15.5px] leading-[1.72] text-[#D7E0EE] max-w-[74ch]">
+      <div className="space-y-3.5 text-[15px] sm:text-[15.5px] leading-[1.72] text-[#D7E0EE] max-w-[74ch] min-w-0 break-words [overflow-wrap:anywhere]">
         {contextBlocks.map((block, idx) =>
           block.type === 'image' ? (
             <ResilientQuestionImage key={`${question.id}-img-${idx}`} url={block.url} alt={block.alt} />
@@ -237,7 +239,7 @@ export function QuestionStage({
                   key={`${question.id}-p-${idx}-${segIdx}`}
                   className={
                     seg.kind === 'source'
-                      ? 'text-xs italic text-slate-400 leading-relaxed'
+                      ? 'text-xs italic text-slate-400 leading-relaxed break-words [overflow-wrap:anywhere]'
                       : 'text-[#D7E0EE]'
                   }
                 >
@@ -255,7 +257,7 @@ export function QuestionStage({
                 key={`${question.id}-intro-${idx}`}
                 className={
                   seg.kind === 'source'
-                    ? 'text-xs italic text-slate-400 leading-relaxed'
+                    ? 'text-xs italic text-slate-400 leading-relaxed break-words [overflow-wrap:anywhere]'
                     : seg.kind === 'command'
                     ? 'pt-1.5 font-semibold text-white'
                     : 'text-[#D7E0EE]'
@@ -310,7 +312,7 @@ export function QuestionStage({
                 onClick={() => onSelectLetter(alt.letter)}
                 aria-pressed={isSelected}
                 aria-label={`Alternativa ${alt.letter}${isEliminated ? ' (eliminada)' : ''}`}
-                className="flex flex-1 items-start gap-3.5 px-4 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 rounded-l-xl disabled:cursor-default"
+                className="flex flex-1 min-w-0 items-start gap-2.5 sm:gap-3.5 px-3 py-3 sm:px-4 sm:py-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 rounded-l-xl disabled:cursor-default"
               >
                 <span
                   className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-semibold transition-colors ${letterClasses}`}
@@ -318,10 +320,10 @@ export function QuestionStage({
                   {alt.letter}
                 </span>
 
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 break-words [overflow-wrap:anywhere]">
                   {alt.text && (
                     <span
-                      className={`block text-[15px] leading-relaxed ${
+                      className={`block text-[14.5px] sm:text-[15px] leading-relaxed ${
                         isEliminated && !isSubmitted
                           ? 'line-through decoration-slate-500 text-slate-400'
                           : 'text-[#E3EAF5]'
@@ -390,13 +392,13 @@ export function QuestionStage({
               type="button"
               onClick={onToggleChute}
               aria-pressed={isChute}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              className={`inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
                 isChute
                   ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
                   : 'border-[#253147] bg-[#111725] text-slate-300 hover:border-slate-500 hover:text-white'
               }`}
             >
-              <Dice5 className="h-4 w-4" aria-hidden="true" />
+              <Dice5 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{isChute ? 'Marcado como Chute' : 'Marcar como Chute'}</span>
             </button>
           ) : (
@@ -408,15 +410,15 @@ export function QuestionStage({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 justify-end">
+        <div className="flex items-center gap-2.5 justify-between sm:justify-end">
           <button
             type="button"
             onClick={onPrevQuestion}
             disabled={questionIndex === 0}
             aria-label="Questão anterior"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#111725] px-3.5 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-[#253147] bg-[#111725] px-3.5 py-2 text-sm font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Anterior</span>
           </button>
 
@@ -425,7 +427,7 @@ export function QuestionStage({
               type="button"
               onClick={onSubmitAnswer}
               disabled={!selectedLetter}
-              className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-6 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:bg-[#1C2638] disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center rounded-lg bg-sky-500 px-6 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:bg-[#1C2638] disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
             >
               Responder
             </button>
@@ -433,14 +435,46 @@ export function QuestionStage({
             <button
               type="button"
               onClick={onNextQuestion}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-5 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
             >
-              <span>Próxima questão</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <span>{nextButtonLabel}</span>
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
+
+      {/* Discreet Desktop Keyboard Shortcuts Hint */}
+      <footer
+        aria-label="Atalhos de teclado"
+        data-testid="keyboard-shortcuts-hint"
+        className="hidden lg:flex items-center justify-between gap-4 border-t border-[#161F2F] pt-3 text-[11px] text-slate-500"
+      >
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-[#232E42] bg-[#111725] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              A–E
+            </kbd>
+            <span>Selecionar alternativa</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-[#232E42] bg-[#111725] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              Enter
+            </kbd>
+            <span>Confirmar resposta</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-[#232E42] bg-[#111725] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              ←
+            </kbd>
+            <kbd className="rounded border border-[#232E42] bg-[#111725] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              →
+            </kbd>
+            <span>Anterior / Próxima</span>
+          </span>
+        </div>
+        <span className="text-slate-600">Atalhos ativos no teclado</span>
+      </footer>
     </article>
   );
 }

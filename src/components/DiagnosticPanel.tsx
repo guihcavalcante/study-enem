@@ -46,17 +46,17 @@ export function DiagnosticPanel({
     <section
       aria-label="Painel diagnóstico cirúrgico"
       data-testid="diagnostic-panel"
-      className="mt-8 rounded-xl border border-[#222D42] bg-[#101624] p-6"
+      className="mt-8 rounded-xl border border-[#222D42] bg-[#101624] p-4 sm:p-6"
     >
       {/* Verdict Header */}
       <div className="flex flex-col gap-4 border-b border-[#1E2738] pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 min-w-0">
           {isCorrect ? (
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
           ) : (
             <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
           )}
-          <div>
+          <div className="min-w-0">
             <h2
               className={`text-base font-semibold ${
                 isCorrect ? 'text-emerald-300' : 'text-rose-300'
@@ -64,7 +64,7 @@ export function DiagnosticPanel({
             >
               {isCorrect ? 'Resposta correta' : 'Resposta incorreta'}
             </h2>
-            <p className="mt-1 text-xs text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs text-slate-400 tabular-nums leading-relaxed">
               Você marcou <strong className="text-slate-200">{selectedLetter}</strong> · Gabarito{' '}
               <strong className="text-slate-200">{correctAlternative}</strong> · Tempo{' '}
               <strong className="font-mono text-slate-200">{formatDuration(timeSpentSeconds)}</strong> ·
@@ -78,7 +78,7 @@ export function DiagnosticPanel({
           type="button"
           onClick={onSaveToNotebook}
           aria-pressed={isSavedInNotebook}
-          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+          className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border px-4 py-2.5 sm:py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
             isSavedInNotebook
               ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-200'
               : 'border-[#2A3750] bg-[#161F31] text-slate-100 hover:border-sky-400/60 hover:text-white'
@@ -86,12 +86,12 @@ export function DiagnosticPanel({
         >
           {isSavedInNotebook ? (
             <>
-              <BookmarkCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <BookmarkCheck className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>Salvo no Caderno de Erros</span>
             </>
           ) : (
             <>
-              <BookmarkPlus className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <BookmarkPlus className="h-4 w-4 text-sky-400 shrink-0" aria-hidden="true" />
               <span>Salvar no Caderno de Erros</span>
             </>
           )}
@@ -99,7 +99,7 @@ export function DiagnosticPanel({
       </div>
 
       {/* Diagnostic Content */}
-      <div className="pt-5">
+      <div className="pt-5 break-words [overflow-wrap:anywhere]">
         {isLoading && (
           <div className="space-y-4" role="status" aria-live="polite">
             <p className="text-xs font-medium text-sky-300">
@@ -117,14 +117,14 @@ export function DiagnosticPanel({
 
         {!isLoading && errorMessage && (
           <div className="flex flex-col gap-3 rounded-lg border border-rose-500/40 bg-rose-500/8 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5 text-sm text-rose-200">
+            <div className="flex items-start gap-2.5 text-sm text-rose-200 min-w-0">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={onRetryDiagnostic}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/25 whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-2 sm:py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/25 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tentar novamente</span>
@@ -165,7 +165,7 @@ export function DiagnosticPanel({
                     <span className="mt-0.5 font-mono text-xs font-semibold text-sky-400 tabular-nums shrink-0">
                       {String(index + 1).padStart(2, '0')}.
                     </span>
-                    <span>{step}</span>
+                    <span className="min-w-0 flex-1">{step}</span>
                   </li>
                 ))}
               </ol>

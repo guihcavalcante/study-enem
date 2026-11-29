@@ -62,3 +62,35 @@ export function saveCachedClassifications(map: Record<string, QuestionClassifica
     // Ignora quota exceeded
   }
 }
+
+const ACCESS_MODE_SESSION_KEY = 'enem_master_ai_access_mode_v1';
+
+export type AccessMode = 'guest' | 'account' | null;
+
+export function loadSessionAccessMode(): AccessMode {
+  try {
+    const raw = window.sessionStorage.getItem(ACCESS_MODE_SESSION_KEY);
+    if (raw === 'guest' || raw === 'account') {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSessionAccessMode(mode: Exclude<AccessMode, null>): void {
+  try {
+    window.sessionStorage.setItem(ACCESS_MODE_SESSION_KEY, mode);
+  } catch {
+    // Ignora erros de storage em modo privado restrito
+  }
+}
+
+export function clearSessionAccessMode(): void {
+  try {
+    window.sessionStorage.removeItem(ACCESS_MODE_SESSION_KEY);
+  } catch {
+    // Ignora
+  }
+}

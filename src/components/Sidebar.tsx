@@ -1,5 +1,15 @@
-import { Crosshair, Flame, RotateCcw, TrendingUp, X } from 'lucide-react';
+import {
+  BookMarked,
+  Clock,
+  Crosshair,
+  Flame,
+  RotateCcw,
+  Target,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import type {
+  ActiveView,
   DisciplineId,
   EnemExamSummary,
   TriLevelFilter,
@@ -7,6 +17,9 @@ import type {
 import { DISCIPLINE_LABELS, type TriEstimateResult } from '../utils/triEngine';
 
 interface SidebarProps {
+  activeView: ActiveView;
+  onChangeView: (view: ActiveView) => void;
+  savedErrorsCount: number;
   exams: EnemExamSummary[];
   selectedYear: number;
   onSelectYear: (year: number) => void;
@@ -41,6 +54,9 @@ const TRI_LEVELS: Array<{ value: TriLevelFilter; label: string }> = [
 ];
 
 export function Sidebar({
+  activeView,
+  onChangeView,
+  savedErrorsCount,
   exams,
   selectedYear,
   onSelectYear,
@@ -73,11 +89,39 @@ export function Sidebar({
   const hasActiveFilters =
     selectedDiscipline !== 'all' || selectedTriLevel !== 'all' || sniperMode;
 
+  const moduleNav: Array<{
+    id: ActiveView;
+    label: string;
+    subtitle: string;
+    icon: typeof Target;
+    badge?: number;
+  }> = [
+    {
+      id: 'topic',
+      label: 'Treino por Assunto',
+      subtitle: 'Questões isoladas',
+      icon: Target,
+    },
+    {
+      id: 'exam',
+      label: 'Modo Simulado',
+      subtitle: 'Prova & coerência TRI',
+      icon: Clock,
+    },
+    {
+      id: 'notebook',
+      label: 'Caderno de Erros',
+      subtitle: 'Revisão estratégica',
+      icon: BookMarked,
+      badge: savedErrorsCount,
+    },
+  ];
+
   const sidebarContent = (
     <div className="flex h-full flex-col overflow-y-auto px-5 py-6">
       <div className="mb-5 flex items-center justify-between lg:hidden">
         <span className="font-display text-sm font-semibold text-white">
-          Painel e Filtros
+          Painel e Módulos
         </span>
         <button
           type="button"
@@ -89,8 +133,51 @@ export function Sidebar({
         </button>
       </div>
 
+      {/* Modular Hub Switcher */}
+      <section aria-label="Módulos da plataforma" className="pb-5 border-b border-[#1E2738]">
+        <h2 className="text-xs font-semibold text-slate-400 mb-2.5">Módulos</h2>
+        <div className="space-y-1">
+          {moduleNav.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  onChangeView(item.id);
+                  onCloseMobile();
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                  isActive
+                    ? 'bg-sky-500/15 text-white'
+                    : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-slate-400'}`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold truncate">{item.label}</span>
+                    {typeof item.badge === 'number' && (
+                      <span className="font-mono text-[11px] tabular-nums text-sky-400 shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate">{item.subtitle}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Real-time TRI Score & Streak Metrics */}
-      <section aria-label="Desempenho em tempo real" className="pb-6 border-b border-[#1E2738]">
+      <section aria-label="Desempenho em tempo real" className="py-5 border-b border-[#1E2738]">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-medium text-slate-400">Nota TRI Estimada</span>
           <span className={`text-xs font-medium ${coherenceColorClass}`}>
@@ -159,142 +246,150 @@ export function Sidebar({
         )}
       </section>
 
-      {/* Modo Sniper */}
-      <section aria-label="Modo Sniper" className="py-5 border-b border-[#1E2738]">
-        <button
-          type="button"
-          onClick={onToggleSniperMode}
-          aria-pressed={sniperMode}
-          className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-            sniperMode
-              ? 'border-amber-400/50 bg-amber-500/12 text-amber-100'
-              : 'border-[#232E42] bg-[#111725] text-slate-200 hover:border-slate-600'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Crosshair
-              className={`h-4 w-4 shrink-0 ${sniperMode ? 'text-amber-400' : 'text-slate-400'}`}
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight whitespace-nowrap">
-                Modo Sniper
-              </div>
-              <div className="mt-0.5 text-xs text-slate-400">
-                Temas de maior incidência
-              </div>
-            </div>
-          </div>
-
-          <span
-            className={`font-mono text-xs font-medium whitespace-nowrap shrink-0 ${
-              sniperMode ? 'text-amber-300' : 'text-slate-500'
-            }`}
-          >
-            {sniperMode ? 'Ativo' : 'Off'}
-          </span>
-        </button>
-      </section>
-
-      {/* Filters */}
-      <section aria-label="Filtros de questões" className="pt-5 space-y-5 flex-1">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold text-slate-300">Filtros da Prova</h2>
-          {hasActiveFilters && (
+      {/* Exam-Mode Filters (Modo Sniper + Edição/Área/TRI) */}
+      {activeView === 'exam' ? (
+        <>
+          <section aria-label="Modo Sniper" className="py-5 border-b border-[#1E2738]">
             <button
               type="button"
-              onClick={onResetFilters}
-              className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 whitespace-nowrap shrink-0"
+              onClick={onToggleSniperMode}
+              aria-pressed={sniperMode}
+              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                sniperMode
+                  ? 'border-amber-400/50 bg-amber-500/12 text-amber-100'
+                  : 'border-[#232E42] bg-[#111725] text-slate-200 hover:border-slate-600'
+              }`}
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Limpar
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Crosshair
+                  className={`h-4 w-4 shrink-0 ${sniperMode ? 'text-amber-400' : 'text-slate-400'}`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold leading-tight whitespace-nowrap">
+                    Modo Sniper
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-400">
+                    Temas de maior incidência
+                  </div>
+                </div>
+              </div>
+
+              <span
+                className={`font-mono text-xs font-medium whitespace-nowrap shrink-0 ${
+                  sniperMode ? 'text-amber-300' : 'text-slate-500'
+                }`}
+              >
+                {sniperMode ? 'Ativo' : 'Off'}
+              </span>
             </button>
-          )}
-        </div>
+          </section>
 
-        {/* Ano da Prova */}
-        <div>
-          <label
-            htmlFor="exam-year-select"
-            className="block text-xs font-medium text-slate-400 mb-2"
-          >
-            Edição do ENEM
-          </label>
-          <select
-            id="exam-year-select"
-            value={selectedYear}
-            onChange={(e) => onSelectYear(Number(e.target.value))}
-            className="w-full rounded-lg border border-[#232E42] bg-[#111725] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
-          >
-            {exams.map((exam) => (
-              <option key={exam.year} value={exam.year} className="bg-[#111725] text-slate-100">
-                {exam.title}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Área do Conhecimento */}
-        <div>
-          <span className="block text-xs font-medium text-slate-400 mb-2">
-            Área do Conhecimento
-          </span>
-          <div className="space-y-1" role="group" aria-label="Filtrar por Área do Conhecimento">
-            {DISCIPLINES.map((discipline) => {
-              const isActive = selectedDiscipline === discipline;
-              return (
+          <section aria-label="Filtros de questões" className="pt-5 space-y-5 flex-1">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-slate-300">Filtros do Simulado</h2>
+              {hasActiveFilters && (
                 <button
-                  key={discipline}
                   type="button"
-                  onClick={() => onSelectDiscipline(discipline)}
-                  aria-pressed={isActive}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-                    isActive
-                      ? 'bg-sky-500/15 text-sky-200 font-medium'
-                      : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
-                  }`}
+                  onClick={onResetFilters}
+                  className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 whitespace-nowrap shrink-0"
                 >
-                  <span className="truncate">{DISCIPLINE_LABELS[discipline]}</span>
-                  {isActive && (
-                    <span className="font-mono text-xs text-sky-400 tabular-nums shrink-0 ml-2">
-                      {questionCountInFilter}
-                    </span>
-                  )}
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  Limpar
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              )}
+            </div>
 
-        {/* Nível TRI */}
-        <div>
-          <span className="block text-xs font-medium text-slate-400 mb-2">Nível TRI</span>
-          <div
-            className="grid grid-cols-2 gap-1.5"
-            role="group"
-            aria-label="Filtrar por Nível TRI"
-          >
-            {TRI_LEVELS.map((item) => {
-              const isActive = selectedTriLevel === item.value;
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => onSelectTriLevel(item.value)}
-                  aria-pressed={isActive}
-                  className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-                    isActive
-                      ? 'border-sky-400/60 bg-sky-500/15 text-sky-100'
-                      : 'border-[#202A3C] bg-[#111725] text-slate-300 hover:border-slate-600 hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+            <div>
+              <label
+                htmlFor="exam-year-select"
+                className="block text-xs font-medium text-slate-400 mb-2"
+              >
+                Edição do ENEM
+              </label>
+              <select
+                id="exam-year-select"
+                value={selectedYear}
+                onChange={(e) => onSelectYear(Number(e.target.value))}
+                className="w-full rounded-lg border border-[#232E42] bg-[#111725] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+              >
+                {exams.map((exam) => (
+                  <option key={exam.year} value={exam.year} className="bg-[#111725] text-slate-100">
+                    {exam.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <span className="block text-xs font-medium text-slate-400 mb-2">
+                Área do Conhecimento
+              </span>
+              <div className="space-y-1" role="group" aria-label="Filtrar por Área do Conhecimento">
+                {DISCIPLINES.map((discipline) => {
+                  const isActive = selectedDiscipline === discipline;
+                  return (
+                    <button
+                      key={discipline}
+                      type="button"
+                      onClick={() => onSelectDiscipline(discipline)}
+                      aria-pressed={isActive}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                        isActive
+                          ? 'bg-sky-500/15 text-sky-200 font-medium'
+                          : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
+                      }`}
+                    >
+                      <span className="truncate">{DISCIPLINE_LABELS[discipline]}</span>
+                      {isActive && (
+                        <span className="font-mono text-xs text-sky-400 tabular-nums shrink-0 ml-2">
+                          {questionCountInFilter}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-medium text-slate-400 mb-2">Nível TRI</span>
+              <div
+                className="grid grid-cols-2 gap-1.5"
+                role="group"
+                aria-label="Filtrar por Nível TRI"
+              >
+                {TRI_LEVELS.map((item) => {
+                  const isActive = selectedTriLevel === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => onSelectTriLevel(item.value)}
+                      aria-pressed={isActive}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                        isActive
+                          ? 'border-sky-400/60 bg-sky-500/15 text-sky-100'
+                          : 'border-[#202A3C] bg-[#111725] text-slate-300 hover:border-slate-600 hover:text-white'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </>
+      ) : (
+        <section className="pt-5 flex-1">
+          <p className="text-xs leading-relaxed text-slate-400">
+            {activeView === 'topic'
+              ? 'No Treino por Assunto, cada questão respondida atualiza sua ofensiva e estimativa TRI em tempo real.'
+              : 'Refaça as questões salvas no Caderno de Erros para consolidar os conceitos e neutralizar distratores.'}
+          </p>
+        </section>
+      )}
 
       <div className="mt-6 border-t border-[#1E2738] pt-4">
         <button
@@ -303,7 +398,7 @@ export function Sidebar({
           className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#232E42] bg-[#111725] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reiniciar Simulado</span>
+          <span>Zerar Histórico TRI</span>
         </button>
       </div>
     </div>
@@ -313,7 +408,7 @@ export function Sidebar({
     <>
       {/* Desktop persistent sidebar */}
       <aside
-        aria-label="Barra lateral de filtros e métricas"
+        aria-label="Barra lateral de módulos, filtros e métricas"
         className="hidden lg:block w-[280px] shrink-0 border-r border-[#1E2738] bg-[#0E1420]"
       >
         <div className="sticky top-14 h-[calc(100vh-3.5rem)]">{sidebarContent}</div>
@@ -328,7 +423,7 @@ export function Sidebar({
             aria-hidden="true"
           />
           <aside
-            aria-label="Barra lateral de filtros e métricas"
+            aria-label="Barra lateral de módulos, filtros e métricas"
             className="relative z-10 w-[300px] max-w-[85vw] bg-[#0E1420] border-r border-[#1E2738] shadow-2xl"
           >
             {sidebarContent}

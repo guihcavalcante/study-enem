@@ -26,6 +26,10 @@ export interface QuestionClassification {
   classifiedBy?: 'gemini' | 'baseline';
 }
 
+export type ActiveView = 'topic' | 'exam' | 'notebook';
+
+export type QuestionOrigin = 'official-api' | 'official-fallback';
+
 export interface EnemQuestion {
   id: string;
   title: string;
@@ -40,6 +44,7 @@ export interface EnemQuestion {
   alternatives: EnemAlternative[];
   classification?: QuestionClassification;
   isSniperTopic?: boolean;
+  origin?: QuestionOrigin;
 }
 
 export interface DiagnosticFeedback {
@@ -84,4 +89,29 @@ export interface QuestionsApiResponse {
   year: number;
   totalAvailable: number;
   notice?: string;
+}
+
+export interface SemanticIndexItem {
+  year: number;
+  index: number;
+  area: ConcreteDiscipline;
+  assuntos: string[];
+  nivel_tri: TriLevel;
+  habilidade_inep: string;
+}
+
+export interface SemanticIndexDocument {
+  version: number;
+  generatedAt: string;
+  model: string;
+  totalQuestions: number;
+  items: SemanticIndexItem[];
+}
+
+export interface IndexedTopicSummary {
+  topic: string;
+  area: ConcreteDiscipline;
+  count: number;
+  minYear: number;
+  maxYear: number;
 }
