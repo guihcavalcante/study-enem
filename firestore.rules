@@ -209,6 +209,55 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMasteredTopic(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'topicKey',
+          'topic',
+          'discipline',
+          'xpEarned',
+          'recallScore',
+          'feynmanCompleted',
+          'feynmanSolid',
+          'masteredAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'topicKey',
+          'topic',
+          'discipline',
+          'xpEarned',
+          'recallScore',
+          'feynmanCompleted',
+          'feynmanSolid',
+          'masteredAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.topicKey)
+        && data.topic is string
+        && data.topic.size() >= 1
+        && data.topic.size() <= 160
+        && isValidDiscipline(data.discipline)
+        && data.xpEarned is number
+        && data.xpEarned >= 0
+        && data.xpEarned <= 1000
+        && data.recallScore is number
+        && data.recallScore >= 0
+        && data.recallScore <= 2
+        && data.feynmanCompleted is bool
+        && data.feynmanSolid is bool
+        && data.masteredAt is number
+        && data.masteredAt > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: /users/{userId} (PII Isolated, Owner-Only) ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -280,6 +329,44 @@ service cloud.firestore {
           );
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(errorId);
+      }
+
+      // --- Subcollection: /users/{userId}/masteredTopics/{topicId} ---
+      match /masteredTopics/{topicId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidMasteredTopic(incoming(), userId)
+          && incoming().topicKey == topicId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidMasteredTopic(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().topicKey == existing().topicKey
+          && incoming().topicKey == topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'topic',
+            'discipline',
+            'xpEarned',
+            'recallScore',
+            'feynmanCompleted',
+            'feynmanSolid',
+            'masteredAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
       }
     }
   }

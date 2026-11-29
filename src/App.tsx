@@ -15,6 +15,7 @@ import { AuthModal } from './components/AuthModal';
 import { GeminiKeyModal } from './components/GeminiKeyModal';
 import { WelcomeGate } from './components/WelcomeGate';
 import { TopicPracticeView } from './components/TopicPracticeView';
+import { LearnMasterView } from './components/LearnMasterView';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
 import {
@@ -23,14 +24,17 @@ import {
   filterQuestions,
   getBaselineClassification,
 } from './utils/triEngine';
+import { calculateTotalMasteryXp } from './utils/masteryEngine';
 import {
   loadAttempts,
   loadCachedClassifications,
+  loadMasteredTopics,
   loadSavedErrors,
   loadSessionAccessMode,
   saveAttemptsToStorage,
   saveCachedClassifications,
   saveErrorsToStorage,
+  saveMasteredTopicsToStorage,
   saveSessionAccessMode,
   type AccessMode,
 } from './utils/storage';
@@ -45,8 +49,10 @@ import {
 import {
   clearCloudAttempts,
   deleteSavedErrorFromCloud,
+  mergeMasteredTopics,
   saveAttemptToCloud,
   syncLocalAndCloudProgress,
+  upsertMasteredTopicToCloud,
   upsertSavedErrorToCloud,
 } from './utils/cloudSync';
 import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
@@ -58,6 +64,8 @@ import type {
   DisciplineId,
   EnemExamSummary,
   EnemQuestion,
+  MasteredTopicEntry,
+  PracticeView,
   QuestionClassification,
   SavedErrorEntry,
   TriLevelFilter,
@@ -72,8 +80,24 @@ const DEFAULT_EXAMS: EnemExamSummary[] = [
 ];
 
 export default function App() {
-  const [accessMode, setAccessMode] = useState<AccessMode | null>(() => loadSessionAccessMode());
+  const [accessMode, setAccessMode] = useState<AccessMode | null>(() => {
+    const saved = loadSessionAccessMode();
+    if (saved) return saved;
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') {
+        saveSessionAccessMode('guest');
+        return 'guest';
+      }
+    }
+    return null;
+  });
   const [activeView, setActiveView] = useState<ActiveView>('topic');
+  const [lastPracticeView, setLastPracticeView] = useState<PracticeView>('topic');
+  const [externalTopicRequest, setExternalTopicRequest] = useState<{
+    topic: string;
+    nonce: number;
+  } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Optional Cloud Auth & Sync (Guest Mode works immediately via LocalStorage)
@@ -119,9 +143,12 @@ export default function App() {
   const [isDiagnosing, setIsDiagnosing] = useState<boolean>(false);
   const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
 
-  // Persistent student performance & Caderno de Erros
+  // Persistent student performance, Caderno de Erros & Assuntos Dominados
   const [attempts, setAttempts] = useState<AttemptRecord[]>(() => loadAttempts());
   const [savedErrors, setSavedErrors] = useState<SavedErrorEntry[]>(() => loadSavedErrors());
+  const [masteredTopics, setMasteredTopics] = useState<MasteredTopicEntry[]>(() =>
+    loadMasteredTopics()
+  );
 
   // Refs for clean async sync & deduplication
   const classifyingIdsRef = useRef<Set<string>>(new Set());
@@ -158,24 +185,33 @@ export default function App() {
         targetUser.uid,
         displayName,
         loadAttempts(),
-        loadSavedErrors()
+        loadSavedErrors(),
+        loadMasteredTopics()
       );
       setAttempts(result.attempts);
       saveAttemptsToStorage(result.attempts);
       setSavedErrors(result.savedErrors);
       saveErrorsToStorage(result.savedErrors);
+      setMasteredTopics(result.masteredTopics);
+      saveMasteredTopicsToStorage(result.masteredTopics);
       syncedUidRef.current = targetUser.uid;
 
-      if (result.uploadedAttempts > 0 || result.uploadedErrors > 0) {
+      if (
+        result.uploadedAttempts > 0 ||
+        result.uploadedErrors > 0 ||
+        result.uploadedMasteredTopics > 0
+      ) {
         setCloudNotice(
           `Progresso local sincronizado na nuvem (${result.uploadedAttempts} ${
             result.uploadedAttempts === 1 ? 'questão' : 'questões'
-          } e ${result.uploadedErrors} ${
+          }, ${result.uploadedErrors} ${
             result.uploadedErrors === 1 ? 'item' : 'itens'
-          } do Caderno mesclados à sua conta).`
+          } do Caderno e ${result.uploadedMasteredTopics} ${
+            result.uploadedMasteredTopics === 1 ? 'assunto dominado' : 'assuntos dominados'
+          }).`
         );
       } else {
-        setCloudNotice('Conta conectada. Seu histórico e Caderno de Erros estão sincronizados.');
+        setCloudNotice('Conta conectada. Seu histórico, Caderno e Trilhas estão sincronizados.');
       }
     } catch {
       setCloudSyncError(
@@ -690,14 +726,48 @@ export default function App() {
     }
   };
 
+  const handleChangeView = useCallback((view: ActiveView) => {
+    setActiveView(view);
+    if (view !== 'learn') {
+      setLastPracticeView(view);
+    }
+  }, []);
+
+  const handleTopicMastered = useCallback((entry: MasteredTopicEntry) => {
+    setMasteredTopics((prev) => {
+      const merged = mergeMasteredTopics([entry], prev);
+      saveMasteredTopicsToStorage(merged);
+      return merged;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void upsertMasteredTopicToCloud(activeCloudUser.uid, entry).catch(() => {
+        setCloudSyncError(
+          'Domínio salvo localmente, mas não foi possível sincronizar com a nuvem agora.'
+        );
+      });
+    }
+  }, []);
+
+  const handlePracticeOfficialTopic = useCallback((topic: string) => {
+    const cleaned = topic.trim();
+    if (!cleaned) return;
+    setExternalTopicRequest({ topic: cleaned, nonce: Date.now() });
+    setLastPracticeView('topic');
+    setActiveView('topic');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const handleContinueAsGuest = (initialView: ActiveView = 'topic') => {
     saveSessionAccessMode('guest');
     setAccessMode('guest');
-    setActiveView(initialView);
+    handleChangeView(initialView);
   };
 
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
   const triEstimate = useMemo(() => calculateTriEstimate(attempts), [attempts]);
+  const masteredXp = useMemo(() => calculateTotalMasteryXp(masteredTopics), [masteredTopics]);
 
   const isCurrentSaved = activeQuestion
     ? savedErrors.some((entry) => entry.question.id === activeQuestion.id)
@@ -788,8 +858,10 @@ export default function App() {
     <div className="min-h-screen bg-[#0B0F17] text-[#E6ECF5] flex flex-col overflow-x-clip">
       <TopBar
         activeView={activeView}
-        onChangeView={setActiveView}
+        lastPracticeView={lastPracticeView}
+        onChangeView={handleChangeView}
         savedErrorsCount={savedErrors.length}
+        masteredCount={masteredTopics.length}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
         user={user}
         isSyncingCloud={isSyncingCloud}
@@ -802,8 +874,10 @@ export default function App() {
       <div className="flex flex-1 min-w-0">
         <Sidebar
           activeView={activeView}
-          onChangeView={setActiveView}
+          onChangeView={handleChangeView}
           savedErrorsCount={savedErrors.length}
+          masteredCount={masteredTopics.length}
+          masteredXp={masteredXp}
           exams={exams}
           selectedYear={selectedYear}
           onSelectYear={(year) => {
@@ -918,12 +992,19 @@ export default function App() {
             </div>
           ) : null}
 
-          {activeView === 'notebook' ? (
+          {activeView === 'learn' ? (
+            <LearnMasterView
+              masteredTopics={masteredTopics}
+              onTopicMastered={handleTopicMastered}
+              onPracticeOfficialTopic={handlePracticeOfficialTopic}
+              onOpenAiModal={() => setIsGeminiModalOpen(true)}
+            />
+          ) : activeView === 'notebook' ? (
             <ErrorNotebookView
               entries={savedErrors}
               onReviewQuestion={handleReviewFromNotebook}
               onRemoveEntry={handleRemoveNotebookEntry}
-              onGoToPractice={() => setActiveView('topic')}
+              onGoToPractice={() => handleChangeView('topic')}
             />
           ) : activeView === 'topic' ? (
             <TopicPracticeView
@@ -935,6 +1016,7 @@ export default function App() {
               onToggleSaveError={handleToggleSaveErrorPayload}
               onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
               onOpenAiModal={() => setIsGeminiModalOpen(true)}
+              externalTopicRequest={externalTopicRequest}
             />
           ) : (
             <div className="mx-auto max-w-4xl">

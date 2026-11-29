@@ -60,6 +60,7 @@ interface TopicPracticeViewProps {
   }) => void;
   onEnrichSavedDiagnostic: (questionId: string, feedback: DiagnosticFeedback) => void;
   onOpenAiModal?: () => void;
+  externalTopicRequest?: { topic: string; nonce: number } | null;
 }
 
 const SHORT_DISCIPLINE_LABELS: Record<ConcreteDiscipline, string> = {
@@ -78,6 +79,7 @@ export function TopicPracticeView({
   onToggleSaveError,
   onEnrichSavedDiagnostic,
   onOpenAiModal,
+  externalTopicRequest,
 }: TopicPracticeViewProps) {
   // Índice Semântico Pré-Classificado (./enem-index.json)
   const [semanticIndex, setSemanticIndex] = useState<SemanticIndexDocument | null>(null);
@@ -214,12 +216,17 @@ export function TopicPracticeView({
    * `https://api.enem.dev/v1/exams/{year}/questions/{index}` e pré-carrega a próxima questão.
    */
   const loadIndexedQuestionAt = useCallback(
-    async (queue: readonly SemanticIndexItem[], targetIdx: number) => {
+    async (
+      queue: readonly SemanticIndexItem[],
+      targetIdx: number,
+      geminiIndexOverride?: boolean
+    ) => {
       if (queue.length === 0) {
         setActiveQuestion(null);
         return;
       }
 
+      const useGeminiFlag = geminiIndexOverride ?? isGeminiIndex;
       const loadId = ++questionLoadIdRef.current;
       setIsLoadingQuestion(true);
 
@@ -231,7 +238,7 @@ export function TopicPracticeView({
           entry.year,
           entry.index,
           entry,
-          isGeminiIndex
+          useGeminiFlag
         );
         if (loadId !== questionLoadIdRef.current) return;
 
@@ -245,7 +252,7 @@ export function TopicPracticeView({
 
           // Pré-carrega a próxima questão silenciosamente para navegação 0ms
           if (queue.length > 1) {
-            prefetchOfficialQuestion(queue[(idx + 1) % queue.length], isGeminiIndex);
+            prefetchOfficialQuestion(queue[(idx + 1) % queue.length], useGeminiFlag);
           }
           return;
         }
@@ -279,6 +286,9 @@ export function TopicPracticeView({
       if (requestId !== searchRequestIdRef.current) return;
 
       if (indexDoc && indexDoc.items.length > 0) {
+        if (!semanticIndex) {
+          setSemanticIndex(indexDoc);
+        }
         const matches = querySemanticIndex(indexDoc.items, cleaned);
         if (matches.length > 0) {
           setIndexedQueue(matches);
@@ -286,7 +296,7 @@ export function TopicPracticeView({
           setActiveDiscipline(matches[0].area);
           setYearsScanned(Array.from(new Set(matches.map((m) => m.year))).sort((a, b) => b - a));
           setIsSearching(false);
-          await loadIndexedQuestionAt(matches, 0);
+          await loadIndexedQuestionAt(matches, 0, indexDoc.model.startsWith('gemini'));
           return;
         }
       }
@@ -322,6 +332,15 @@ export function TopicPracticeView({
     },
     [loadIndexedQuestionAt, onCacheClassification, resetInteraction, semanticIndex]
   );
+
+  // Ponte direta vinda da aba "Aprender & Dominar" (Etapa 4 -> Questões Oficiais deste Assunto)
+  const lastExternalNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!externalTopicRequest?.topic) return;
+    if (lastExternalNonceRef.current === externalTopicRequest.nonce) return;
+    lastExternalNonceRef.current = externalTopicRequest.nonce;
+    void launchTopicSearch(externalTopicRequest.topic);
+  }, [externalTopicRequest, launchTopicSearch]);
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();

@@ -218,6 +218,70 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "MasteredTopic": {
+      "title": "MasteredTopic",
+      "description": "A topic mastered by the student in the Aprender & Dominar module along with earned XP and Feynman completion state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "xpEarned": {
+          "type": "number"
+        },
+        "recallScore": {
+          "type": "number"
+        },
+        "feynmanCompleted": {
+          "type": "boolean"
+        },
+        "feynmanSolid": {
+          "type": "boolean"
+        },
+        "masteredAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "topicKey",
+        "topic",
+        "discipline",
+        "xpEarned",
+        "recallScore",
+        "feynmanCompleted",
+        "feynmanSolid",
+        "masteredAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -232,6 +296,10 @@
     "/users/{userId}/savedErrors/{errorId}": {
       "schema": { "$ref": "#/entities/SavedErrorEntry" },
       "description": "Caderno de Erros entries with TRI classification and Gemini diagnostic feedback."
+    },
+    "/users/{userId}/masteredTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/MasteredTopic" },
+      "description": "Topics completed in the Aprender & Dominar cognitive mastery module with XP tracking."
     }
   }
 }

@@ -1,5 +1,6 @@
 import {
   BookMarked,
+  Brain,
   Clock,
   Crosshair,
   Flame,
@@ -20,6 +21,8 @@ interface SidebarProps {
   activeView: ActiveView;
   onChangeView: (view: ActiveView) => void;
   savedErrorsCount: number;
+  masteredCount: number;
+  masteredXp: number;
   exams: EnemExamSummary[];
   selectedYear: number;
   onSelectYear: (year: number) => void;
@@ -57,6 +60,8 @@ export function Sidebar({
   activeView,
   onChangeView,
   savedErrorsCount,
+  masteredCount,
+  masteredXp,
   exams,
   selectedYear,
   onSelectYear,
@@ -133,46 +138,86 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Modular Hub Switcher */}
-      <section aria-label="Módulos da plataforma" className="pb-5 border-b border-[#1E2738]">
-        <h2 className="text-xs font-semibold text-slate-400 mb-2.5">Módulos</h2>
-        <div className="space-y-1">
-          {moduleNav.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  onChangeView(item.id);
-                  onCloseMobile();
-                }}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-                  isActive
-                    ? 'bg-sky-500/15 text-white'
-                    : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-slate-400'}`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold truncate">{item.label}</span>
-                    {typeof item.badge === 'number' && (
-                      <span className="font-mono text-[11px] tabular-nums text-sky-400 shrink-0">
-                        {item.badge}
-                      </span>
-                    )}
+      {/* Modular Hub Switcher: Aprender & Dominar + Praticar & Simulados */}
+      <section aria-label="Módulos da plataforma" className="pb-5 border-b border-[#1E2738] space-y-4">
+        <div>
+          <h2 className="text-xs font-semibold text-slate-400 mb-2">Aprender &amp; Dominar</h2>
+          <button
+            type="button"
+            data-testid="sidebar-nav-learn"
+            onClick={() => {
+              onChangeView('learn');
+              onCloseMobile();
+            }}
+            aria-current={activeView === 'learn' ? 'page' : undefined}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              activeView === 'learn'
+                ? 'bg-sky-500/15 text-white'
+                : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
+            }`}
+          >
+            <Brain
+              className={`h-4 w-4 shrink-0 ${activeView === 'learn' ? 'text-sky-400' : 'text-slate-400'}`}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold truncate">Trilhas de Domínio</span>
+                {masteredCount > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums text-emerald-400 shrink-0">
+                    {masteredXp} XP
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {masteredCount > 0
+                  ? `${masteredCount} ${masteredCount === 1 ? 'assunto dominado' : 'assuntos dominados'}`
+                  : 'Intuição, Feynman e prática'}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div>
+          <h2 className="text-xs font-semibold text-slate-400 mb-2">Praticar &amp; Simulados</h2>
+          <div className="space-y-1">
+            {moduleNav.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onChangeView(item.id);
+                    onCloseMobile();
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                    isActive
+                      ? 'bg-sky-500/15 text-white'
+                      : 'text-slate-300 hover:bg-[#141C2B] hover:text-white'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-400' : 'text-slate-400'}`}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold truncate">{item.label}</span>
+                      {typeof item.badge === 'number' && (
+                        <span className="font-mono text-[11px] tabular-nums text-sky-400 shrink-0">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">{item.subtitle}</div>
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">{item.subtitle}</div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -384,9 +429,11 @@ export function Sidebar({
       ) : (
         <section className="pt-5 flex-1">
           <p className="text-xs leading-relaxed text-slate-400">
-            {activeView === 'topic'
-              ? 'No Treino por Assunto, cada questão respondida atualiza sua ofensiva e estimativa TRI em tempo real.'
-              : 'Refaça as questões salvas no Caderno de Erros para consolidar os conceitos e neutralizar distratores.'}
+            {activeView === 'learn'
+              ? 'Conclua as 4 etapas de cada assunto para ganhar XP e saltar direto para as questões oficiais do ENEM daquele tema.'
+              : activeView === 'topic'
+                ? 'No Treino por Assunto, cada questão respondida atualiza sua ofensiva e estimativa TRI em tempo real.'
+                : 'Refaça as questões salvas no Caderno de Erros para consolidar os conceitos e neutralizar distratores.'}
           </p>
         </section>
       )}

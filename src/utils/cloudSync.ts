@@ -18,9 +18,11 @@ import type {
   ConcreteDiscipline,
   DiagnosticFeedback,
   EnemAlternative,
+  MasteredTopicEntry,
   SavedErrorEntry,
   TriLevel,
 } from '../types/enem';
+import { makeMasteryTopicKey } from './masteryEngine';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -44,6 +46,10 @@ export function makeAttemptDocId(attempt: Pick<AttemptRecord, 'questionId' | 'ti
 
 export function makeSavedErrorDocId(questionId: string): string {
   return makeSafeDocId(questionId);
+}
+
+export function makeMasteredTopicDocId(topicOrKey: string): string {
+  return makeSafeDocId(makeMasteryTopicKey(topicOrKey));
 }
 
 /**
@@ -94,6 +100,40 @@ export function mergeSavedErrors(
   }
 
   return Array.from(byQuestionId.values()).sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/**
+ * Mescla assuntos dominados do LocalStorage e Firestore preservando maior XP, conclusão Feynman e data recente.
+ */
+export function mergeMasteredTopics(
+  localTopics: MasteredTopicEntry[],
+  cloudTopics: MasteredTopicEntry[]
+): MasteredTopicEntry[] {
+  const byKey = new Map<string, MasteredTopicEntry>();
+
+  for (const raw of [...cloudTopics, ...localTopics]) {
+    const key = makeMasteredTopicDocId(raw.topicKey || raw.topic);
+    const normalized: MasteredTopicEntry = { ...raw, topicKey: key };
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, normalized);
+      continue;
+    }
+
+    byKey.set(key, {
+      topicKey: key,
+      topic: normalized.masteredAt >= existing.masteredAt ? normalized.topic : existing.topic,
+      discipline:
+        normalized.masteredAt >= existing.masteredAt ? normalized.discipline : existing.discipline,
+      xpEarned: Math.max(existing.xpEarned, normalized.xpEarned),
+      recallScore: Math.max(existing.recallScore, normalized.recallScore),
+      feynmanCompleted: existing.feynmanCompleted || normalized.feynmanCompleted,
+      feynmanSolid: existing.feynmanSolid || normalized.feynmanSolid,
+      masteredAt: Math.max(existing.masteredAt, normalized.masteredAt),
+    });
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => b.masteredAt - a.masteredAt);
 }
 
 /**
@@ -171,6 +211,42 @@ export function buildSavedErrorFirestorePayload(uid: string, entry: SavedErrorEn
     diagConceitoChave: clampString(entry.diagnostic?.conceito_chave, 1000),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+  };
+}
+
+/**
+ * Sanitiza payload de assunto dominado respeitando exatamente firebase-blueprint.json e firestore.rules.
+ */
+export function buildMasteredTopicFirestorePayload(uid: string, entry: MasteredTopicEntry) {
+  const topicKey = makeMasteredTopicDocId(entry.topicKey || entry.topic);
+  return {
+    uid: makeSafeDocId(uid),
+    topicKey,
+    topic: clampString(entry.topic, 160) || 'Assunto ENEM',
+    discipline: entry.discipline,
+    xpEarned: Math.max(0, Math.min(1000, Math.floor(entry.xpEarned || 0))),
+    recallScore: Math.max(0, Math.min(2, Math.floor(entry.recallScore || 0))),
+    feynmanCompleted: Boolean(entry.feynmanCompleted),
+    feynmanSolid: Boolean(entry.feynmanSolid),
+    masteredAt: Math.max(1, Math.floor(entry.masteredAt || Date.now())),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function hydrateMasteredTopicFromFirestore(
+  docId: string,
+  data: Record<string, unknown>
+): MasteredTopicEntry {
+  return {
+    topicKey: typeof data.topicKey === 'string' && data.topicKey ? data.topicKey : docId,
+    topic: typeof data.topic === 'string' && data.topic ? data.topic : docId,
+    discipline: (String(data.discipline ?? 'matematica') as ConcreteDiscipline),
+    xpEarned: typeof data.xpEarned === 'number' ? data.xpEarned : 100,
+    recallScore: typeof data.recallScore === 'number' ? data.recallScore : 0,
+    feynmanCompleted: Boolean(data.feynmanCompleted),
+    feynmanSolid: Boolean(data.feynmanSolid),
+    masteredAt: typeof data.masteredAt === 'number' ? data.masteredAt : Date.now(),
   };
 }
 
@@ -276,21 +352,24 @@ export async function ensureUserProfile(uid: string, displayName: string): Promi
 export interface CloudSyncResult {
   attempts: AttemptRecord[];
   savedErrors: SavedErrorEntry[];
+  masteredTopics: MasteredTopicEntry[];
   uploadedAttempts: number;
   uploadedErrors: number;
+  uploadedMasteredTopics: number;
 }
 
 /**
  * Sincronização bidirecional automática ao fazer login/cadastro:
  * 1. Garante o documento raiz /users/{uid}.
- * 2. Baixa tentativas e caderno de erros da nuvem.
+ * 2. Baixa tentativas, caderno de erros e assuntos dominados da nuvem.
  * 3. Mescla com o LocalStorage e envia os itens locais ausentes para o Firestore.
  */
 export async function syncLocalAndCloudProgress(
   uid: string,
   displayName: string,
   localAttempts: AttemptRecord[],
-  localErrors: SavedErrorEntry[]
+  localErrors: SavedErrorEntry[],
+  localMasteredTopics: MasteredTopicEntry[] = []
 ): Promise<CloudSyncResult> {
   const safeUid = makeSafeDocId(uid);
   await ensureUserProfile(safeUid, displayName);
@@ -336,10 +415,26 @@ export async function syncLocalAndCloudProgress(
     handleFirestoreError(error, OperationType.LIST, errorsPath);
   }
 
+  const masteredPath = `users/${safeUid}/masteredTopics`;
+  let cloudMastered: MasteredTopicEntry[] = [];
+  const cloudMasteredMap = new Map<string, MasteredTopicEntry>();
+  try {
+    const q = query(collection(db, 'users', safeUid, 'masteredTopics'), where('uid', '==', safeUid));
+    const snap = await getDocs(q);
+    cloudMastered = snap.docs.map((d) => {
+      const hydrated = hydrateMasteredTopicFromFirestore(d.id, d.data());
+      cloudMasteredMap.set(d.id, hydrated);
+      return hydrated;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, masteredPath);
+  }
+
   // Envia para o Firestore tudo que existia apenas no LocalStorage (Modo Convidado -> Nuvem)
   const batch = writeBatch(db);
   let uploadedAttempts = 0;
   let uploadedErrors = 0;
+  let uploadedMasteredTopics = 0;
 
   for (const attempt of localAttempts.slice(-150)) {
     const docId = makeAttemptDocId(attempt);
@@ -376,7 +471,34 @@ export async function syncLocalAndCloudProgress(
     }
   }
 
-  if (uploadedAttempts > 0 || uploadedErrors > 0) {
+  for (const mastered of localMasteredTopics.slice(0, 100)) {
+    const docId = makeMasteredTopicDocId(mastered.topicKey || mastered.topic);
+    const existingCloud = cloudMasteredMap.get(docId);
+    if (!existingCloud) {
+      batch.set(
+        doc(db, 'users', safeUid, 'masteredTopics', docId),
+        buildMasteredTopicFirestorePayload(safeUid, mastered)
+      );
+      uploadedMasteredTopics += 1;
+    } else if (
+      mastered.xpEarned > existingCloud.xpEarned ||
+      (mastered.feynmanCompleted && !existingCloud.feynmanCompleted)
+    ) {
+      batch.update(doc(db, 'users', safeUid, 'masteredTopics', docId), {
+        topic: clampString(mastered.topic, 160) || existingCloud.topic,
+        discipline: mastered.discipline,
+        xpEarned: Math.max(0, Math.min(1000, Math.floor(Math.max(existingCloud.xpEarned, mastered.xpEarned)))),
+        recallScore: Math.max(0, Math.min(2, Math.floor(Math.max(existingCloud.recallScore, mastered.recallScore)))),
+        feynmanCompleted: existingCloud.feynmanCompleted || mastered.feynmanCompleted,
+        feynmanSolid: existingCloud.feynmanSolid || mastered.feynmanSolid,
+        masteredAt: Math.max(1, Math.floor(Math.max(existingCloud.masteredAt, mastered.masteredAt))),
+        updatedAt: serverTimestamp(),
+      });
+      uploadedMasteredTopics += 1;
+    }
+  }
+
+  if (uploadedAttempts > 0 || uploadedErrors > 0 || uploadedMasteredTopics > 0) {
     try {
       await batch.commit();
     } catch (error) {
@@ -387,8 +509,10 @@ export async function syncLocalAndCloudProgress(
   return {
     attempts: mergeAttempts(localAttempts, cloudAttempts),
     savedErrors: mergeSavedErrors(localErrors, cloudErrors),
+    masteredTopics: mergeMasteredTopics(localMasteredTopics, cloudMastered),
     uploadedAttempts,
     uploadedErrors,
+    uploadedMasteredTopics,
   };
 }
 
@@ -455,5 +579,41 @@ export async function clearCloudAttempts(uid: string): Promise<void> {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, attemptsPath);
+  }
+}
+
+export async function upsertMasteredTopicToCloud(
+  uid: string,
+  entry: MasteredTopicEntry
+): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeMasteredTopicDocId(entry.topicKey || entry.topic);
+  const path = `users/${safeUid}/masteredTopics/${docId}`;
+  const ref = doc(db, 'users', safeUid, 'masteredTopics', docId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, buildMasteredTopicFirestorePayload(safeUid, entry));
+    } else {
+      const prev = snap.data();
+      await updateDoc(ref, {
+        topic: clampString(entry.topic, 160) || String(prev?.topic ?? 'Assunto ENEM'),
+        discipline: entry.discipline,
+        xpEarned: Math.max(
+          0,
+          Math.min(1000, Math.floor(Math.max(Number(prev?.xpEarned ?? 0), entry.xpEarned)))
+        ),
+        recallScore: Math.max(
+          0,
+          Math.min(2, Math.floor(Math.max(Number(prev?.recallScore ?? 0), entry.recallScore)))
+        ),
+        feynmanCompleted: Boolean(prev?.feynmanCompleted) || Boolean(entry.feynmanCompleted),
+        feynmanSolid: Boolean(prev?.feynmanSolid) || Boolean(entry.feynmanSolid),
+        masteredAt: Math.max(1, Math.floor(entry.masteredAt || Date.now())),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

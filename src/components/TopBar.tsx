@@ -1,20 +1,21 @@
 import {
-  BookMarked,
-  Clock,
+  Brain,
   Cloud,
-  Crosshair,
   Loader2,
   LogOut,
   SlidersHorizontal,
   Sparkles,
+  Target,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { ActiveView } from '../types/enem';
+import type { ActiveView, PracticeView } from '../types/enem';
 
 interface TopBarProps {
   activeView: ActiveView;
+  lastPracticeView: PracticeView;
   onChangeView: (view: ActiveView) => void;
   savedErrorsCount: number;
+  masteredCount: number;
   onOpenMobileSidebar: () => void;
   user: User | null;
   isSyncingCloud: boolean;
@@ -26,8 +27,10 @@ interface TopBarProps {
 
 export function TopBar({
   activeView,
+  lastPracticeView,
   onChangeView,
   savedErrorsCount,
+  masteredCount,
   onOpenMobileSidebar,
   user,
   isSyncingCloud,
@@ -41,20 +44,21 @@ export function TopBar({
     user?.email?.split('@')[0] ||
     'Conta';
 
-  const navItems: Array<{
-    id: ActiveView;
+  const isLearnActive = activeView === 'learn';
+  const isPracticeActive = !isLearnActive;
+
+  const practiceSubItems: Array<{
+    id: PracticeView;
     label: string;
     mobileLabel: string;
-    icon: typeof Crosshair;
     count?: number;
   }> = [
-    { id: 'topic', label: 'Treino por Assunto', mobileLabel: 'Assuntos', icon: Crosshair },
-    { id: 'exam', label: 'Modo Simulado', mobileLabel: 'Simulado', icon: Clock },
+    { id: 'topic', label: 'Treino por Assunto', mobileLabel: 'Assuntos' },
+    { id: 'exam', label: 'Modo Simulado', mobileLabel: 'Simulado' },
     {
       id: 'notebook',
       label: 'Caderno de Erros',
       mobileLabel: 'Caderno',
-      icon: BookMarked,
       count: savedErrorsCount,
     },
   ];
@@ -82,34 +86,56 @@ export function TopBar({
           </button>
         </div>
 
-        {/* Zone 2 (Desktop & Tablet >= md): 3 Clean single-line text navigation links */}
+        {/* Zone 2 (Desktop & Tablet >= md): 2 Primary Navigation Tabs */}
         <nav
           aria-label="Navegação principal"
-          className="hidden md:flex items-center gap-6 text-sm font-medium shrink-0"
+          className="hidden md:flex items-center gap-7 text-sm font-medium shrink-0"
         >
-          {navItems.map((item) => {
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onChangeView(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`relative inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded ${
-                  isActive
-                    ? 'text-white after:absolute after:inset-x-0 after:-bottom-[17px] after:h-0.5 after:bg-sky-400'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <span>{item.label}</span>
-                {typeof item.count === 'number' && (
-                  <span className="font-mono text-xs tabular-nums text-sky-400">
-                    ({item.count})
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            data-testid="nav-tab-learn"
+            onClick={() => onChangeView('learn')}
+            aria-current={isLearnActive ? 'page' : undefined}
+            className={`relative inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded ${
+              isLearnActive
+                ? 'text-white after:absolute after:inset-x-0 after:-bottom-[17px] after:h-0.5 after:bg-sky-400'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <Brain
+              className={`h-4 w-4 shrink-0 ${isLearnActive ? 'text-sky-400' : 'text-slate-400'}`}
+              aria-hidden="true"
+            />
+            <span>Aprender &amp; Dominar</span>
+            {masteredCount > 0 && (
+              <span className="font-mono text-xs tabular-nums text-emerald-400">
+                ({masteredCount})
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="nav-tab-practice"
+            onClick={() => onChangeView(isPracticeActive ? activeView : lastPracticeView)}
+            aria-current={isPracticeActive ? 'page' : undefined}
+            className={`relative inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded ${
+              isPracticeActive
+                ? 'text-white after:absolute after:inset-x-0 after:-bottom-[17px] after:h-0.5 after:bg-sky-400'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <Target
+              className={`h-4 w-4 shrink-0 ${isPracticeActive ? 'text-sky-400' : 'text-slate-400'}`}
+              aria-hidden="true"
+            />
+            <span>Praticar &amp; Simulados</span>
+            {savedErrorsCount > 0 && (
+              <span className="font-mono text-xs tabular-nums text-sky-400">
+                ({savedErrorsCount})
+              </span>
+            )}
+          </button>
         </nav>
 
         {/* Zone 3: Discreet AI Indicator + Cloud Auth / Sync Control */}
@@ -190,35 +216,73 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Mobile Compact 3-Module Tab Bar (< md, keeps 360px phones 100% overflow-free) */}
+      {/* Mobile Primary 2-Tab Bar (< md, keeps 360px phones 100% overflow-free) */}
       <nav
-        aria-label="Navegação mobile"
-        className="grid grid-cols-3 border-t border-[#182133] bg-[#0B0F17] md:hidden"
+        aria-label="Navegação principal mobile"
+        className="grid grid-cols-2 border-t border-[#182133] bg-[#0B0F17] md:hidden"
       >
-        {navItems.map((item) => {
-          const isActive = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onChangeView(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative flex h-10 items-center justify-center gap-1 px-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                isActive
-                  ? 'text-white after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-sky-400'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>{item.mobileLabel}</span>
-              {typeof item.count === 'number' && (
-                <span className="font-mono text-[11px] tabular-nums text-sky-400">
-                  ({item.count})
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <button
+          type="button"
+          onClick={() => onChangeView('learn')}
+          aria-current={isLearnActive ? 'page' : undefined}
+          className={`relative flex h-10 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            isLearnActive
+              ? 'text-white after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-sky-400'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Aprender &amp; Dominar</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeView(isPracticeActive ? activeView : lastPracticeView)}
+          aria-current={isPracticeActive ? 'page' : undefined}
+          className={`relative flex h-10 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            isPracticeActive
+              ? 'text-white after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-sky-400'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Praticar &amp; Simulados</span>
+        </button>
       </nav>
+
+      {/* Compact Sub-navigation for Praticar & Simulados on < lg (where Sidebar is collapsed) */}
+      {isPracticeActive && (
+        <nav
+          aria-label="Modos de Praticar e Simulados"
+          className="grid grid-cols-3 border-t border-[#161F30] bg-[#0D131F] lg:hidden"
+        >
+          {practiceSubItems.map((item) => {
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onChangeView(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex h-9 items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  isActive
+                    ? 'bg-sky-500/10 text-sky-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span className="sm:hidden">{item.mobileLabel}</span>
+                <span className="hidden sm:inline">{item.label}</span>
+                {typeof item.count === 'number' && (
+                  <span className="font-mono text-[11px] tabular-nums text-sky-400">
+                    ({item.count})
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </header>
   );
 }
+

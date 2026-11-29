@@ -15,6 +15,10 @@ import {
   type TopicExpansion,
 } from './topicEngine';
 import { parseSemanticIndexDocument } from './semanticIndex';
+import {
+  normalizeFeynmanEvaluation,
+  normalizeMasteryTrail,
+} from './masteryEngine';
 import type {
   AlternativeLetter,
   ConcreteDiscipline,
@@ -23,6 +27,8 @@ import type {
   EnemAlternative,
   EnemExamSummary,
   EnemQuestion,
+  FeynmanEvaluation,
+  MasteryTrail,
   QuestionClassification,
   QuestionsApiResponse,
   SemanticIndexDocument,
@@ -1095,4 +1101,298 @@ export function prefetchOfficialQuestion(
   if (!item) return;
   void fetchOfficialQuestionByYearAndIndex(item.year, item.index, item, isGeminiIndex);
 }
+
+const MASTERY_TRAIL_CACHE_KEY = 'enem_master_mastery_trail_v1';
+const masteryTrailMemoryCache = new Map<string, MasteryTrail>();
+
+function readMasteryTrailFromCache(normalizedKey: string): MasteryTrail | null {
+  const mem = masteryTrailMemoryCache.get(normalizedKey);
+  if (mem) return mem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(MASTERY_TRAIL_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, MasteryTrail>;
+    const found = map[normalizedKey];
+    if (found && found.topic && found.stage1 && found.stage2 && found.stage3) {
+      masteryTrailMemoryCache.set(normalizedKey, found);
+      return found;
+    }
+  } catch {
+    // Ignora storage indisponível
+  }
+  return null;
+}
+
+function writeMasteryTrailToCache(normalizedKey: string, trail: MasteryTrail): void {
+  masteryTrailMemoryCache.set(normalizedKey, trail);
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(MASTERY_TRAIL_CACHE_KEY);
+    const map: Record<string, MasteryTrail> = raw
+      ? (JSON.parse(raw) as Record<string, MasteryTrail>)
+      : {};
+    map[normalizedKey] = trail;
+    const keys = Object.keys(map);
+    if (keys.length > 10) {
+      delete map[keys[0]];
+    }
+    window.sessionStorage.setItem(MASTERY_TRAIL_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignora cota cheia do sessionStorage
+  }
+}
+
+/**
+ * Gera a Trilha de Domínio Cognitivo em 4 Etapas via Gemini
+ * (`gemini-4-hydrogen` com fallback imediato para `gemini-3.1-flash-lite` e `gemini-2.5-flash`).
+ */
+export async function generateMasteryTrailWithGemini(
+  rawTopic: string,
+  disciplineHint?: ConcreteDiscipline,
+  options?: { forceRefresh?: boolean }
+): Promise<MasteryTrail> {
+  const topic = rawTopic.trim();
+  const normalizedKey = normalizeText(topic);
+
+  if (!options?.forceRefresh) {
+    const cached = readMasteryTrailFromCache(normalizedKey);
+    if (cached) return cached;
+  }
+
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" no topo para informar uma chave opcional.'
+    );
+  }
+
+  const prompt = `Crie uma Trilha de Domínio Cognitivo de altíssimo nível pedagógico para um vestibulando brasileiro aprender de verdade o tema do ENEM: "${topic}".
+${disciplineHint ? `Área provável do ENEM: ${disciplineHint}.` : ''}
+
+Use neurociência aplicada à aprendizagem (Intuição antes da formalização, Analogia concreta, Desconstrução sem decoreba, Prática Guiada e Recuperação Ativa). Escreva em português do Brasil, de forma clara, envolvente, rigorosa e direta ao ponto (sem textões prolixos).
+
+Retorne estritamente o JSON seguindo o schema:
+- topic: nome limpo do assunto em português.
+- discipline: exatamente uma de "matematica", "ciencias-natureza", "ciencias-humanas" ou "linguagens".
+- tagline: 1 frase curta de impacto explicando por que dominar este assunto rende pontos estratégicos no ENEM.
+- stage1 (Mapa Mental & Intuição):
+  - intuition: explicação intuitiva sem jargões pesados (2 a 3 frases curtas) mostrando O PORQUÊ desse assunto existir.
+  - everydayAnalogy: { title, description } uma analogia vívida do cotidiano brasileiro.
+  - mentalMapNodes: exatamente 4 nós { concept, connection } formando um mapa mental lógico da ideia-chave até a aplicação na prova.
+  - howEnemCharges: { pattern (como o INEP costuma contextualizar e cobrar), classicTrap (a pegadinha/distrator mais clássica da banca) }.
+- stage2 (Pilares & Fórmulas sem Decoreba):
+  - pillars: exatamente 3 pilares/fórmulas essenciais { title, expression (fórmula limpa ou princípio sintético), explanation (por que faz sentido sem decorar), parts: lista de 2 a 4 itens { symbol, meaning } quebrando peça por peça }.
+  - workedExample: { scenario (enunciado curto estilo ENEM), steps (3 a 4 passos comentados objetivos, sem numeração no texto), finalAnswer (conclusão clara) }.
+- stage3 (Check-up de Recuperação Ativa):
+  - recallQuestions: exatamente 2 perguntas conceituais rápidas (estilo mini-desafio que testa compreensão real, não conta longa), cada uma com:
+    - question
+    - options: 4 alternativas com letter ("A", "B", "C", "D") e text
+    - correctLetter ("A", "B", "C" ou "D")
+    - feedbackCorrect (reforço conceitual imediato)
+    - feedbackWrong (correção clara desarmando o erro conceitual)
+  - feynmanPrompt: um pedido curto desafiando o aluno a explicar o coração do tema em até 2 linhas como se ensinasse um amigo.`;
+
+  try {
+    const response = await generateWithModelFallback(ai, {
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'Você é um professor mestre em aprendizagem acelerada, neurociência cognitiva e matriz do ENEM/INEP. Responda estritamente em JSON válido, claro e preciso em português do Brasil.',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            topic: { type: Type.STRING },
+            discipline: { type: Type.STRING },
+            tagline: { type: Type.STRING },
+            stage1: {
+              type: Type.OBJECT,
+              properties: {
+                intuition: { type: Type.STRING },
+                everydayAnalogy: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    description: { type: Type.STRING },
+                  },
+                  required: ['title', 'description'],
+                },
+                mentalMapNodes: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      concept: { type: Type.STRING },
+                      connection: { type: Type.STRING },
+                    },
+                    required: ['concept', 'connection'],
+                  },
+                },
+                howEnemCharges: {
+                  type: Type.OBJECT,
+                  properties: {
+                    pattern: { type: Type.STRING },
+                    classicTrap: { type: Type.STRING },
+                  },
+                  required: ['pattern', 'classicTrap'],
+                },
+              },
+              required: ['intuition', 'everydayAnalogy', 'mentalMapNodes', 'howEnemCharges'],
+            },
+            stage2: {
+              type: Type.OBJECT,
+              properties: {
+                pillars: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      expression: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                      parts: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            symbol: { type: Type.STRING },
+                            meaning: { type: Type.STRING },
+                          },
+                          required: ['symbol', 'meaning'],
+                        },
+                      },
+                    },
+                    required: ['title', 'expression', 'explanation', 'parts'],
+                  },
+                },
+                workedExample: {
+                  type: Type.OBJECT,
+                  properties: {
+                    scenario: { type: Type.STRING },
+                    steps: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING },
+                    },
+                    finalAnswer: { type: Type.STRING },
+                  },
+                  required: ['scenario', 'steps', 'finalAnswer'],
+                },
+              },
+              required: ['pillars', 'workedExample'],
+            },
+            stage3: {
+              type: Type.OBJECT,
+              properties: {
+                recallQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      options: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            letter: { type: Type.STRING },
+                            text: { type: Type.STRING },
+                          },
+                          required: ['letter', 'text'],
+                        },
+                      },
+                      correctLetter: { type: Type.STRING },
+                      feedbackCorrect: { type: Type.STRING },
+                      feedbackWrong: { type: Type.STRING },
+                    },
+                    required: [
+                      'question',
+                      'options',
+                      'correctLetter',
+                      'feedbackCorrect',
+                      'feedbackWrong',
+                    ],
+                  },
+                },
+                feynmanPrompt: { type: Type.STRING },
+              },
+              required: ['recallQuestions', 'feynmanPrompt'],
+            },
+          },
+          required: ['topic', 'discipline', 'tagline', 'stage1', 'stage2', 'stage3'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    const normalized = normalizeMasteryTrail(parsed, topic, disciplineHint);
+    writeMasteryTrailToCache(normalizedKey, normalized);
+    return normalized;
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
+/**
+ * Avalia em tempo real a explicação do aluno na Técnica de Feynman (2 linhas) via Gemini.
+ */
+export async function evaluateFeynmanExplanationWithGemini(params: {
+  topic: string;
+  discipline: ConcreteDiscipline;
+  prompt: string;
+  studentExplanation: string;
+}): Promise<FeynmanEvaluation> {
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" para informar uma chave opcional.'
+    );
+  }
+
+  const evaluationPrompt = `Avalie com rigor acolhedor e precisão didática a explicação do vestibulando na Técnica de Feynman.
+
+Assunto ENEM: ${params.topic}
+Área: ${params.discipline}
+Desafio proposto: ${params.prompt}
+
+Explicação escrita pelo aluno:
+"${params.studentExplanation.trim()}"
+
+Retorne estritamente em JSON:
+- status: exatamente "solid" (raciocínio sólido e correto), "partial" (ideia certa mas incompleta ou imprecisa) ou "gap" (confusão conceitual ou resposta evasiva).
+- headline: título curto (3 a 7 palavras) resumindo a avaliação.
+- whatYouNailed: 1 a 2 frases destacando o que o aluno compreendeu bem (ou o esforço inicial).
+- gapOrRefinement: 1 a 2 frases apontando a lacuna exata ou o ajuste fino que eleva o domínio para nota 900+ no ENEM.
+- suggestedModelAnswer: versão enxuta de 2 linhas de como explicar esse conceito com perfeição.`;
+
+  try {
+    const response = await generateWithModelFallback(ai, {
+      contents: evaluationPrompt,
+      config: {
+        systemInstruction:
+          'Você é um tutor especialista em Técnica de Feynman e preparação de elite para o ENEM. Seja honesto, objetivo, encorajador e nunca invente erros inexistentes.',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            status: { type: Type.STRING },
+            headline: { type: Type.STRING },
+            whatYouNailed: { type: Type.STRING },
+            gapOrRefinement: { type: Type.STRING },
+            suggestedModelAnswer: { type: Type.STRING },
+          },
+          required: ['status', 'headline', 'whatYouNailed', 'gapOrRefinement', 'suggestedModelAnswer'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    return normalizeFeynmanEvaluation(parsed);
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
 

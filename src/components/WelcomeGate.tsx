@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   BookMarked,
+  Brain,
   Clock,
   Cloud,
   Crosshair,
@@ -24,14 +25,22 @@ const PLATFORM_MODULES: Array<{
 }> = [
   {
     number: '01.',
-    view: 'topic',
-    title: 'Treino por Assunto',
+    view: 'learn',
+    title: 'Aprender & Dominar',
     description:
-      'Digite o tema que acabou de estudar para varrer provas oficiais do ENEM (2017–2023) e resolver apenas questões reais do assunto.',
-    icon: Crosshair,
+      'Domine qualquer assunto em 4 etapas — intuição, pilares sem decoreba, recuperação ativa e Técnica de Feynman — antes das questões oficiais.',
+    icon: Brain,
   },
   {
     number: '02.',
+    view: 'topic',
+    title: 'Treino por Assunto',
+    description:
+      'Consulte o índice oficial de provas do ENEM e resolva apenas questões reais do tema estudado com diagnóstico cirúrgico.',
+    icon: Crosshair,
+  },
+  {
+    number: '03.',
     view: 'exam',
     title: 'Modo Simulado (Prova & TRI)',
     description:
@@ -39,11 +48,11 @@ const PLATFORM_MODULES: Array<{
     icon: Clock,
   },
   {
-    number: '03.',
+    number: '04.',
     view: 'notebook',
     title: 'Caderno de Erros',
     description:
-      'Revise questões salvas com análise cirúrgica de distratores e alertas de coerência para eliminar erros recorrentes.',
+      'Revise questões salvas com análise de distratores e alertas de coerência para eliminar erros recorrentes.',
     icon: BookMarked,
   },
 ];
@@ -160,7 +169,7 @@ export function WelcomeGate({
               className="rounded-2xl border border-[#1E2738] bg-[#101624] p-6 sm:p-7"
             >
               <h2 className="text-xs font-semibold text-slate-400">
-                Três módulos integrados para sua rotina
+                Quatro módulos integrados para sua rotina
               </h2>
 
               <div className="mt-4 divide-y divide-[#1B2436]">

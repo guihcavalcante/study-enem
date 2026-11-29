@@ -26,7 +26,8 @@ export interface QuestionClassification {
   classifiedBy?: 'gemini' | 'baseline';
 }
 
-export type ActiveView = 'topic' | 'exam' | 'notebook';
+export type ActiveView = 'learn' | 'topic' | 'exam' | 'notebook';
+export type PracticeView = Exclude<ActiveView, 'learn'>;
 
 export type QuestionOrigin = 'official-api' | 'official-fallback';
 
@@ -114,4 +115,81 @@ export interface IndexedTopicSummary {
   count: number;
   minYear: number;
   maxYear: number;
+}
+
+export interface MasteryFormulaPart {
+  symbol: string;
+  meaning: string;
+}
+
+export interface MasteryPillar {
+  title: string;
+  expression: string;
+  explanation: string;
+  parts: MasteryFormulaPart[];
+}
+
+export interface MasteryWorkedExample {
+  scenario: string;
+  steps: string[];
+  finalAnswer: string;
+}
+
+export type RecallLetter = 'A' | 'B' | 'C' | 'D';
+
+export interface MasteryRecallQuestion {
+  id: string;
+  question: string;
+  options: Array<{ letter: RecallLetter; text: string }>;
+  correctLetter: RecallLetter;
+  feedbackCorrect: string;
+  feedbackWrong: string;
+}
+
+export interface MasteryTrail {
+  topic: string;
+  discipline: ConcreteDiscipline;
+  tagline: string;
+  stage1: {
+    intuition: string;
+    everydayAnalogy: {
+      title: string;
+      description: string;
+    };
+    mentalMapNodes: Array<{
+      concept: string;
+      connection: string;
+    }>;
+    howEnemCharges: {
+      pattern: string;
+      classicTrap: string;
+    };
+  };
+  stage2: {
+    pillars: MasteryPillar[];
+    workedExample: MasteryWorkedExample;
+  };
+  stage3: {
+    recallQuestions: MasteryRecallQuestion[];
+    feynmanPrompt: string;
+  };
+}
+
+export interface FeynmanEvaluation {
+  status: 'solid' | 'partial' | 'gap';
+  headline: string;
+  whatYouNailed: string;
+  gapOrRefinement: string;
+  suggestedModelAnswer: string;
+}
+
+export interface MasteredTopicEntry {
+  topicKey: string;
+  topic: string;
+  discipline: ConcreteDiscipline;
+  xpEarned: number;
+  recallScore: number;
+  feynmanCompleted: boolean;
+  feynmanSolid: boolean;
+  masteredAt: number;
 }

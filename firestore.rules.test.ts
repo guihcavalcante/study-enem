@@ -23,6 +23,8 @@ test('firestore.rules enforces Anti-Update-Gap blueprints, strict timestamps, an
   assert.ok(rulesContent.includes('isValidUserProfile(incoming(), userId)'));
   assert.ok(rulesContent.includes('isValidAttemptRecord(incoming(), userId)'));
   assert.ok(rulesContent.includes('isValidSavedError(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidMasteredTopic(incoming(), userId)'));
+  assert.ok(rulesContent.includes('match /masteredTopics/{topicId}'));
   assert.ok(rulesContent.includes('incoming().createdAt == request.time'));
   assert.ok(rulesContent.includes('incoming().updatedAt == request.time'));
   assert.ok(rulesContent.includes('incoming().createdAt == existing().createdAt'));

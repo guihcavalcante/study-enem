@@ -1,8 +1,33 @@
-import type { AttemptRecord, QuestionClassification, SavedErrorEntry } from '../types/enem';
+import type {
+  AttemptRecord,
+  MasteredTopicEntry,
+  QuestionClassification,
+  SavedErrorEntry,
+} from '../types/enem';
 
 const ERRORS_STORAGE_KEY = 'enem_master_ai_caderno_erros_v1';
 const ATTEMPTS_STORAGE_KEY = 'enem_master_ai_attempts_v1';
 const CLASSIFICATIONS_STORAGE_KEY = 'enem_master_ai_classifications_v1';
+const MASTERED_TOPICS_STORAGE_KEY = 'enem_master_ai_mastered_topics_v1';
+
+export function loadMasteredTopics(): MasteredTopicEntry[] {
+  try {
+    const raw = window.localStorage.getItem(MASTERED_TOPICS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MasteredTopicEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMasteredTopicsToStorage(entries: MasteredTopicEntry[]): void {
+  try {
+    window.localStorage.setItem(MASTERED_TOPICS_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignora quota exceeded silenciosamente
+  }
+}
 
 export function loadSavedErrors(): SavedErrorEntry[] {
   try {
