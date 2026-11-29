@@ -4,12 +4,17 @@ import { ThinkingLevel } from '@google/genai';
 import { normalizeEnemQuestion } from './enemNormalizer';
 import {
   buildClientGenerateConfig,
-  GEMINI_MODEL_CHAIN,
+  DIAGNOSTIC_MODEL_CHAIN,
   generateWithModelFallback,
+  MASTERY_LESSONS_CACHE_KEY,
+  MASTERY_MODEL_CHAIN,
+  readCachedMasteryLesson,
   resolveApiUrl,
   resolveGeminiApiKey,
   shouldFallbackGeminiModel,
+  writeCachedMasteryLesson,
 } from './enemClient';
+import { normalizeMasteryTrail } from './masteryEngine';
 
 test('resolveApiUrl keeps relative paths locally and prefixes external VITE_API_BASE_URL cleanly', () => {
   assert.equal(resolveApiUrl('/api/gemini/diagnose', ''), '/api/gemini/diagnose');
@@ -36,12 +41,12 @@ test('buildClientGenerateConfig sets ThinkingLevel.LOW for gemini-4 and strips t
     thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
   };
   const cfg4 = buildClientGenerateConfig('gemini-4-hydrogen', base);
+  const cfg38 = buildClientGenerateConfig('gemini-3.8-flash', base);
   const cfg31 = buildClientGenerateConfig('gemini-3.1-flash-lite', base);
-  const cfg25 = buildClientGenerateConfig('gemini-2.5-flash', base);
 
   assert.equal(cfg4?.thinkingConfig?.thinkingLevel, ThinkingLevel.LOW);
+  assert.equal(cfg38?.thinkingConfig, undefined);
   assert.equal(cfg31?.thinkingConfig, undefined);
-  assert.equal(cfg25?.thinkingConfig, undefined);
 });
 
 test('shouldFallbackGeminiModel triggers on 429/503/404 and does not trigger on 403 invalid key', () => {
@@ -51,7 +56,12 @@ test('shouldFallbackGeminiModel triggers on 429/503/404 and does not trigger on 
   assert.equal(shouldFallbackGeminiModel(new Error('403 API_KEY_INVALID')), false);
 });
 
-test('generateWithModelFallback immediately falls back across gemini-4-hydrogen -> gemini-3.1-flash-lite -> gemini-2.5-flash on 503/429', async () => {
+test('MASTERY_MODEL_CHAIN falls back in order: gemini-4-hydrogen -> gemini-3.8-flash -> gemini-3.1-flash-lite', async () => {
+  assert.deepEqual(
+    [...MASTERY_MODEL_CHAIN],
+    ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.1-flash-lite']
+  );
+
   const triedModels: string[] = [];
   const fakeAi = {
     models: {
@@ -60,7 +70,7 @@ test('generateWithModelFallback immediately falls back across gemini-4-hydrogen 
         if (req.model === 'gemini-4-hydrogen') {
           throw new Error('503 UNAVAILABLE: high demand');
         }
-        if (req.model === 'gemini-3.1-flash-lite') {
+        if (req.model === 'gemini-3.8-flash') {
           throw new Error('429 RESOURCE_EXHAUSTED');
         }
         return { text: '{"ok":true}' };
@@ -70,12 +80,74 @@ test('generateWithModelFallback immediately falls back across gemini-4-hydrogen 
 
   const res = await generateWithModelFallback(
     fakeAi as never,
-    { contents: 'diagnostico' },
-    { delayMs: 0 }
+    { contents: 'trilha de dominio' },
+    { models: MASTERY_MODEL_CHAIN, delayMs: 0 }
   );
 
   assert.equal(res.text, '{"ok":true}');
-  assert.deepEqual(triedModels, [...GEMINI_MODEL_CHAIN]);
+  assert.deepEqual(triedModels, [...MASTERY_MODEL_CHAIN]);
+});
+
+test('DIAGNOSTIC_MODEL_CHAIN uses gemini-3.1-flash-lite first with fallback to gemini-3.8-flash and gemini-4-hydrogen', async () => {
+  assert.deepEqual(
+    [...DIAGNOSTIC_MODEL_CHAIN],
+    ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen']
+  );
+
+  const triedModels: string[] = [];
+  const fakeAi = {
+    models: {
+      async generateContent(req: { model: string }) {
+        triedModels.push(req.model);
+        if (req.model === 'gemini-3.1-flash-lite') {
+          throw new Error('429 RESOURCE_EXHAUSTED');
+        }
+        if (req.model === 'gemini-3.8-flash') {
+          throw new Error('503 UNAVAILABLE');
+        }
+        return { text: '{"diagnostico":true}' };
+      },
+    },
+  };
+
+  const res = await generateWithModelFallback(
+    fakeAi as never,
+    { contents: 'diagnostico questao' },
+    { models: DIAGNOSTIC_MODEL_CHAIN, delayMs: 0 }
+  );
+
+  assert.equal(res.text, '{"diagnostico":true}');
+  assert.deepEqual(triedModels, [...DIAGNOSTIC_MODEL_CHAIN]);
+});
+
+test('localStorage lessons cache stores, reads accent-insensitively, overwrites on regenerate, and prunes oldest', () => {
+  const store = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  const paTrailV1 = normalizeMasteryTrail({ topic: 'Progressão Aritmética', tagline: 'Versão 1' }, 'PA');
+  const paTrailV2 = normalizeMasteryTrail({ topic: 'Progressão Aritmética', tagline: 'Versão 2' }, 'PA');
+  const ecoTrail = normalizeMasteryTrail({ topic: 'Ecologia', tagline: 'Biomas' }, 'Ecologia');
+  const vargasTrail = normalizeMasteryTrail({ topic: 'Era Vargas', tagline: 'Estado Novo' }, 'Era Vargas');
+
+  writeCachedMasteryLesson('Progressão Aritmética', paTrailV1, fakeStorage, 2);
+  assert.ok(store.has(MASTERY_LESSONS_CACHE_KEY));
+  assert.equal(readCachedMasteryLesson('progressao aritmetica', fakeStorage)?.tagline, 'Versão 1');
+
+  // Overwrite on regenerate
+  writeCachedMasteryLesson('Progressão Aritmética', paTrailV2, fakeStorage, 2);
+  assert.equal(readCachedMasteryLesson('Progressão Aritmética', fakeStorage)?.tagline, 'Versão 2');
+
+  // LRU pruning when exceeding maxEntries=2
+  writeCachedMasteryLesson('Ecologia', ecoTrail, fakeStorage, 2);
+  writeCachedMasteryLesson('Era Vargas', vargasTrail, fakeStorage, 2);
+  const rawMap = JSON.parse(store.get(MASTERY_LESSONS_CACHE_KEY) || '{}') as Record<string, unknown>;
+  assert.equal(Object.keys(rawMap).length, 2);
+  assert.equal(readCachedMasteryLesson('Era Vargas', fakeStorage)?.tagline, 'Estado Novo');
 });
 
 test('normalizeEnemQuestion validates and normalizes raw api.enem.dev payload', () => {

@@ -109,12 +109,13 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
               <p>
-                <strong className="text-emerald-300">IA ativa automaticamente.</strong> Nenhuma
-                configuração é necessária — o diagnóstico cirúrgico usa{' '}
-                <span className="font-mono text-slate-200">gemini-4-hydrogen</span> com fallback
-                automático para{' '}
-                <span className="font-mono text-slate-200">gemini-3.1-flash-lite</span> e{' '}
-                <span className="font-mono text-slate-200">gemini-2.5-flash</span>.
+                <strong className="text-emerald-300">IA ativa automaticamente.</strong> Nas trilhas de
+                domínio usamos <span className="font-mono text-slate-200">gemini-4-hydrogen</span>{' '}
+                com fallback para <span className="font-mono text-slate-200">gemini-3.8-flash</span>{' '}
+                e <span className="font-mono text-slate-200">gemini-3.1-flash-lite</span>; no
+                diagnóstico de questões,{' '}
+                <span className="font-mono text-slate-200">gemini-3.1-flash-lite</span> atua como
+                motor principal de alta capacidade.
               </p>
             </div>
           ) : status.source === 'custom' ? (

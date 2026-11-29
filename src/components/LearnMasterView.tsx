@@ -29,6 +29,7 @@ import {
   evaluateFeynmanExplanationWithGemini,
   generateMasteryTrailWithGemini,
   loadSemanticIndex,
+  readCachedMasteryLesson,
 } from '../utils/enemClient';
 import {
   AREA_SHORT_LABELS,
@@ -97,6 +98,7 @@ export function LearnMasterView({
   // Estado da Trilha de Domínio (4 Etapas)
   const [requestedTopic, setRequestedTopic] = useState<string | null>(null);
   const [trail, setTrail] = useState<MasteryTrail | null>(null);
+  const [loadedFromCache, setLoadedFromCache] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [currentStage, setCurrentStage] = useState<StageNumber>(1);
@@ -202,10 +204,23 @@ export function LearnMasterView({
       setIsDropdownOpen(false);
       setHighlightedIndex(-1);
       searchInputRef.current?.blur();
-      setIsGenerating(true);
       setGenerationError(null);
-      setTrail(null);
       resetTrailInteractions();
+
+      // Cache inteligente instantâneo no localStorage (zero consumo de cota da API)
+      if (!forceRefresh) {
+        const cached = readCachedMasteryLesson(cleaned);
+        if (cached) {
+          setTrail(cached);
+          setLoadedFromCache(true);
+          setIsGenerating(false);
+          return;
+        }
+      }
+
+      setLoadedFromCache(false);
+      setIsGenerating(true);
+      setTrail(null);
 
       try {
         const generated = await generateMasteryTrailWithGemini(cleaned, disciplineHint, {
@@ -233,6 +248,7 @@ export function LearnMasterView({
     requestIdRef.current += 1;
     setRequestedTopic(null);
     setTrail(null);
+    setLoadedFromCache(false);
     setIsGenerating(false);
     setGenerationError(null);
     resetTrailInteractions();
@@ -688,12 +704,34 @@ export function LearnMasterView({
               </button>
 
               {trail && (
-                <div className="flex items-center gap-2 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-400">
                   <span>{DISCIPLINE_LABELS[trail.discipline]}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums text-sky-300">
                     Etapa {currentStage} de 4
                   </span>
+                  {loadedFromCache && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        data-testid="lesson-cache-indicator"
+                        className="text-[11px] text-emerald-300/90"
+                      >
+                        Carregada do cache
+                      </span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="regenerate-lesson-btn"
+                    onClick={() =>
+                      void launchMasteryTrail(requestedTopic, trail.discipline, true)
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-sky-400/55 hover:text-white whitespace-nowrap"
+                  >
+                    <RefreshCw className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                    <span>Regenerar aula com IA</span>
+                  </button>
                 </div>
               )}
             </div>
