@@ -3,6 +3,7 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   CheckCircle2,
+  KeyRound,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ interface DiagnosticPanelProps {
   isSavedInNotebook: boolean;
   onSaveToNotebook: () => void;
   onRetryDiagnostic: () => void;
+  onOpenAiModal?: () => void;
 }
 
 export function DiagnosticPanel({
@@ -41,6 +43,7 @@ export function DiagnosticPanel({
   isSavedInNotebook,
   onSaveToNotebook,
   onRetryDiagnostic,
+  onOpenAiModal,
 }: DiagnosticPanelProps) {
   return (
     <section
@@ -116,19 +119,31 @@ export function DiagnosticPanel({
         )}
 
         {!isLoading && errorMessage && (
-          <div className="flex flex-col gap-3 rounded-lg border border-rose-500/40 bg-rose-500/8 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5 text-sm text-rose-200 min-w-0">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+          <div className="flex flex-col gap-3 rounded-lg border border-[#26324A] bg-[#131B2C] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 text-sm text-slate-200 min-w-0">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
-            <button
-              type="button"
-              onClick={onRetryDiagnostic}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-2 sm:py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/25 whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tentar novamente</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenAiModal && (
+                <button
+                  type="button"
+                  onClick={onOpenAiModal}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#2B3954] bg-[#172136] px-3 py-2 sm:py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/50 hover:text-white whitespace-nowrap"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                  <span>Chave IA</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onRetryDiagnostic}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/35 bg-sky-500/12 px-3 py-2 sm:py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/20 whitespace-nowrap"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tentar novamente</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -165,7 +180,9 @@ export function DiagnosticPanel({
                     <span className="mt-0.5 font-mono text-xs font-semibold text-sky-400 tabular-nums shrink-0">
                       {String(index + 1).padStart(2, '0')}.
                     </span>
-                    <span className="min-w-0 flex-1">{step}</span>
+                    <span className="min-w-0 flex-1">
+                      {step.replace(/^\s*\d+\s*[\.\)\-:]\s*/, '')}
+                    </span>
                   </li>
                 ))}
               </ol>

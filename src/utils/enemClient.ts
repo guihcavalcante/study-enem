@@ -32,7 +32,12 @@ import type {
 
 const ENEM_PUBLIC_API = 'https://api.enem.dev/v1';
 const DIRECT_TIMEOUT_MS = 5500;
-const GEMINI_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_MODEL_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+] as const;
+export const CUSTOM_GEMINI_KEY_STORAGE = 'enem_master_gemini_key';
 
 const DEFAULT_EXAMS: EnemExamSummary[] = [
   { title: 'ENEM 2023', year: 2023 },
@@ -57,30 +62,81 @@ function getConfiguredApiBase(): string {
   return '';
 }
 
-function getClientGeminiKey(): string {
+function sanitizeApiKey(raw?: string | null): string {
+  const key = String(raw ?? '').trim();
+  if (!key || key === 'MY_GEMINI_API_KEY') return '';
+  return key;
+}
+
+export function getBuiltInGeminiKey(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GEMINI_API_KEY) {
-    const key = String(import.meta.env.VITE_GEMINI_API_KEY).trim();
-    if (key && key !== 'MY_GEMINI_API_KEY') {
-      return key;
-    }
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      const stored =
-        window.localStorage.getItem('enem_master_gemini_key') ||
-        window.localStorage.getItem('gemini_api_key');
-      if (stored && stored.trim() && stored.trim() !== 'MY_GEMINI_API_KEY') {
-        return stored.trim();
-      }
-    } catch {
-      // Ignora indisponibilidade de storage
-    }
+    return sanitizeApiKey(String(import.meta.env.VITE_GEMINI_API_KEY));
   }
   return '';
 }
 
+export function getCustomGeminiKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const stored =
+      window.localStorage.getItem(CUSTOM_GEMINI_KEY_STORAGE) ||
+      window.localStorage.getItem('gemini_api_key');
+    return sanitizeApiKey(stored);
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomGeminiKey(rawKey: string): void {
+  if (typeof window === 'undefined') return;
+  const cleaned = sanitizeApiKey(rawKey);
+  try {
+    if (cleaned) {
+      window.localStorage.setItem(CUSTOM_GEMINI_KEY_STORAGE, cleaned);
+    } else {
+      window.localStorage.removeItem(CUSTOM_GEMINI_KEY_STORAGE);
+      window.localStorage.removeItem('gemini_api_key');
+    }
+  } catch {
+    // Ignora indisponibilidade de storage
+  }
+}
+
+export function resolveGeminiApiKey(
+  envKey: string = getBuiltInGeminiKey(),
+  customKey: string = getCustomGeminiKey()
+): string {
+  const cleanCustom = sanitizeApiKey(customKey);
+  if (cleanCustom) return cleanCustom;
+  return sanitizeApiKey(envKey);
+}
+
+export interface GeminiClientStatus {
+  active: boolean;
+  source: 'custom' | 'env' | 'proxy' | 'none';
+  hasBuiltInKey: boolean;
+  hasCustomKey: boolean;
+}
+
+export function getGeminiStatus(): GeminiClientStatus {
+  const hasProxy = Boolean(getConfiguredApiBase());
+  const hasBuiltInKey = Boolean(getBuiltInGeminiKey());
+  const hasCustomKey = Boolean(getCustomGeminiKey());
+
+  if (hasCustomKey) {
+    return { active: true, source: 'custom', hasBuiltInKey, hasCustomKey };
+  }
+  if (hasBuiltInKey) {
+    return { active: true, source: 'env', hasBuiltInKey, hasCustomKey };
+  }
+  if (hasProxy) {
+    return { active: true, source: 'proxy', hasBuiltInKey, hasCustomKey };
+  }
+  return { active: false, source: 'none', hasBuiltInKey, hasCustomKey };
+}
+
 export function hasGeminiAvailable(): boolean {
-  return Boolean(getConfiguredApiBase() || getClientGeminiKey());
+  return getGeminiStatus().active;
 }
 
 export function resolveApiUrl(path: string, apiBase?: string): string {
@@ -283,22 +339,56 @@ function normalizeTriLevel(raw?: string): TriLevel {
   return 'Médio';
 }
 
-function isTransientGeminiError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
+export function shouldFallbackGeminiModel(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  if (
+    msg.includes('403') ||
+    msg.includes('permission_denied') ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('api key not valid')
+  ) {
+    return false;
+  }
   return (
-    msg.includes('503') ||
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('high demand') ||
     msg.includes('429') ||
-    msg.includes('ETIMEDOUT') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('rate limit') ||
+    msg.includes('quota') ||
+    msg.includes('503') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('404') ||
+    msg.includes('not_found') ||
+    msg.includes('not found') ||
+    msg.includes('500') ||
+    msg.includes('502') ||
+    msg.includes('504') ||
+    msg.includes('etimedout') ||
     msg.includes('fetch failed')
   );
+}
+
+export function buildClientGenerateConfig<T extends Record<string, unknown>>(
+  model: string,
+  baseConfig?: T
+): T | undefined {
+  if (!baseConfig) return undefined;
+  const next: Record<string, unknown> = { ...baseConfig };
+  if (model.startsWith('gemini-4')) {
+    if (!next.thinkingConfig) {
+      next.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+  } else {
+    delete next.thinkingConfig;
+  }
+  return next as T;
 }
 
 function formatGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-    return 'Chave da API do Gemini inválida ou sem permissão.';
+    return 'Chave da API do Gemini inválida ou sem permissão. Verifique em "Chave IA".';
   }
   if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
     return 'Limite de requisições da API do Gemini atingido temporariamente. Tente novamente em instantes.';
@@ -306,26 +396,31 @@ function formatGeminiError(err: unknown): string {
   if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand')) {
     return 'O Gemini está com alta demanda momentânea. Clique em "Tentar novamente" em alguns segundos.';
   }
-  return 'Não foi possível concluir a análise do Gemini no momento. Tente novamente.';
+  return 'Não foi possível concluir a análise do Gemini no momento. Clique em "Tentar novamente".';
 }
 
-async function generateWithRetry(
-  ai: GoogleGenAI,
-  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+export async function generateWithModelFallback(
+  ai: Pick<GoogleGenAI, 'models'>,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
+  options?: {
+    models?: readonly string[];
+    delayMs?: number;
+    sleepFn?: (ms: number) => Promise<void>;
+  }
 ) {
-  const delays = [500, 1200];
+  const models = options?.models ?? GEMINI_MODEL_CHAIN;
+  const delayMs = options?.delayMs ?? 150;
+  const sleepFn =
+    options?.sleepFn ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
-    const model =
-      attempt === delays.length && lastError && String(lastError).includes('503')
-        ? 'gemini-3.1-flash-lite'
-        : GEMINI_MODEL;
-
-    const config =
-      model === 'gemini-3.1-flash-lite' && params.config
-        ? { ...params.config, thinkingConfig: undefined }
-        : params.config;
+  for (let i = 0; i < models.length; i += 1) {
+    const model = models[i];
+    const config = buildClientGenerateConfig(
+      model,
+      params.config as Record<string, unknown> | undefined
+    ) as typeof params.config;
 
     try {
       return await ai.models.generateContent({
@@ -335,10 +430,13 @@ async function generateWithRetry(
       });
     } catch (err) {
       lastError = err;
-      if (!isTransientGeminiError(err) || attempt === delays.length) {
+      const hasNextModel = i < models.length - 1;
+      if (!hasNextModel || !shouldFallbackGeminiModel(err)) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+      if (delayMs > 0) {
+        await sleepFn(delayMs);
+      }
     }
   }
 
@@ -346,7 +444,7 @@ async function generateWithRetry(
 }
 
 function createStaticGeminiClient(): GoogleGenAI | null {
-  const apiKey = getClientGeminiKey();
+  const apiKey = resolveGeminiApiKey();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -392,9 +490,7 @@ export async function classifyQuestionWithGemini(
 
   const ai = createStaticGeminiClient();
   if (!ai) {
-    throw new Error(
-      'Classificação automática via IA indisponível neste build estático sem VITE_GEMINI_API_KEY ou VITE_API_BASE_URL.'
-    );
+    throw new Error('Classificação via IA aguardando chave do Gemini.');
   }
 
   const altSummary = payload.alternatives
@@ -420,7 +516,7 @@ Retorne estritamente em JSON com:
 - habilidade_inep: formato "H<número> - Competência <número>".`;
 
   try {
-    const response = await generateWithRetry(ai, {
+    const response = await generateWithModelFallback(ai, {
       contents: prompt,
       config: {
         systemInstruction:
@@ -491,7 +587,7 @@ export async function diagnoseAttemptWithGemini(
   const ai = createStaticGeminiClient();
   if (!ai) {
     throw new Error(
-      'Diagnóstico cirúrgico com Gemini inativo neste build estático. Configure VITE_API_BASE_URL (proxy recomendado) ou VITE_GEMINI_API_KEY nas variáveis do projeto para ativar a IA.'
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" para informar uma chave opcional.'
     );
   }
 
@@ -529,13 +625,13 @@ Instruções obrigatórias (direto ao ponto, sem enrolação, português do Bras
 4. conceito_chave: Uma frase curta sintetizando a regra/conceito a memorizar.`;
 
   try {
-    const response = await generateWithRetry(ai, {
+    const response = await generateWithModelFallback(ai, {
       contents: prompt,
       config: {
         systemInstruction:
           'Você é um mentor especialista em aprovação no ENEM e análise de distratores da banca INEP/Cebraspe. Seja cirúrgico, claro, empático e direto ao ponto.',
         responseMimeType: 'application/json',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseSchema: {
           type: Type.OBJECT,
           properties: {
@@ -661,7 +757,7 @@ Exemplos:
 - "Eletroquímica" -> ["pilha", "bateria", "eletrólise", "eletrodo", "cátodo", "ânodo", "oxidação", "redução", "elétrons", "corrosão"]`;
 
   try {
-    const response = await generateWithRetry(ai, {
+    const response = await generateWithModelFallback(ai, {
       contents: prompt,
       config: {
         systemInstruction:

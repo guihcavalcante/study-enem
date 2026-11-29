@@ -12,6 +12,7 @@ import { QuestionStage } from './components/QuestionStage';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
 import { ErrorNotebookView } from './components/ErrorNotebookView';
 import { AuthModal } from './components/AuthModal';
+import { GeminiKeyModal } from './components/GeminiKeyModal';
 import { WelcomeGate } from './components/WelcomeGate';
 import { TopicPracticeView } from './components/TopicPracticeView';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
@@ -38,6 +39,8 @@ import {
   diagnoseAttemptWithGemini,
   fetchExamQuestions,
   fetchExamsList,
+  getGeminiStatus,
+  type GeminiClientStatus,
 } from './utils/enemClient';
 import {
   clearCloudAttempts,
@@ -77,6 +80,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isEmailVerified, setIsEmailVerified] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [isGeminiModalOpen, setIsGeminiModalOpen] = useState<boolean>(false);
+  const [geminiStatus, setGeminiStatus] = useState<GeminiClientStatus>(() => getGeminiStatus());
   const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
   const [isCheckingVerification, setIsCheckingVerification] = useState<boolean>(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
@@ -712,7 +717,7 @@ export default function App() {
   });
 
   shortcutStateRef.current = {
-    isModalOpen: isAuthModalOpen || mobileSidebarOpen || (!accessMode && !user),
+    isModalOpen: isAuthModalOpen || isGeminiModalOpen || mobileSidebarOpen || (!accessMode && !user),
     isPracticeView: activeView === 'exam' && !isLoadingQuestions && Boolean(activeQuestion),
     isSubmitted,
     hasSelectedLetter: Boolean(selectedLetter),
@@ -790,6 +795,8 @@ export default function App() {
         isSyncingCloud={isSyncingCloud}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={() => void handleSignOut()}
+        isAiActive={geminiStatus.active}
+        onOpenAiModal={() => setIsGeminiModalOpen(true)}
       />
 
       <div className="flex flex-1 min-w-0">
@@ -920,13 +927,14 @@ export default function App() {
             />
           ) : activeView === 'topic' ? (
             <TopicPracticeView
-              isModalOpen={isAuthModalOpen || mobileSidebarOpen}
+              isModalOpen={isAuthModalOpen || isGeminiModalOpen || mobileSidebarOpen}
               savedErrors={savedErrors}
               classifications={classifications}
               onCacheClassification={handleCacheClassification}
               onRecordAttempt={handleRecordAttempt}
               onToggleSaveError={handleToggleSaveErrorPayload}
               onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
+              onOpenAiModal={() => setIsGeminiModalOpen(true)}
             />
           ) : (
             <div className="mx-auto max-w-4xl">
@@ -1032,6 +1040,7 @@ export default function App() {
                             activeClassification
                           )
                         }
+                        onOpenAiModal={() => setIsGeminiModalOpen(true)}
                       />
                     </div>
                   )}
@@ -1047,6 +1056,12 @@ export default function App() {
         onClose={() => setIsAuthModalOpen(false)}
         localAttemptsCount={attempts.length}
         localErrorsCount={savedErrors.length}
+      />
+
+      <GeminiKeyModal
+        isOpen={isGeminiModalOpen}
+        onClose={() => setIsGeminiModalOpen(false)}
+        onStatusChange={setGeminiStatus}
       />
     </div>
   );

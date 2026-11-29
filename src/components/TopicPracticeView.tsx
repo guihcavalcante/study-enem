@@ -59,6 +59,7 @@ interface TopicPracticeViewProps {
     diagnostic: DiagnosticFeedback | null;
   }) => void;
   onEnrichSavedDiagnostic: (questionId: string, feedback: DiagnosticFeedback) => void;
+  onOpenAiModal?: () => void;
 }
 
 const SHORT_DISCIPLINE_LABELS: Record<ConcreteDiscipline, string> = {
@@ -76,6 +77,7 @@ export function TopicPracticeView({
   onRecordAttempt,
   onToggleSaveError,
   onEnrichSavedDiagnostic,
+  onOpenAiModal,
 }: TopicPracticeViewProps) {
   // Índice Semântico Pré-Classificado (./enem-index.json)
   const [semanticIndex, setSemanticIndex] = useState<SemanticIndexDocument | null>(null);
@@ -967,6 +969,7 @@ export function TopicPracticeView({
                     activeClassification
                   )
                 }
+                onOpenAiModal={onOpenAiModal}
               />
             </div>
           )}

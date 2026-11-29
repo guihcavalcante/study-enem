@@ -6,6 +6,7 @@ import {
   Loader2,
   LogOut,
   SlidersHorizontal,
+  Sparkles,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { ActiveView } from '../types/enem';
@@ -19,6 +20,8 @@ interface TopBarProps {
   isSyncingCloud: boolean;
   onOpenAuthModal: () => void;
   onSignOut: () => void;
+  isAiActive: boolean;
+  onOpenAiModal: () => void;
 }
 
 export function TopBar({
@@ -30,6 +33,8 @@ export function TopBar({
   isSyncingCloud,
   onOpenAuthModal,
   onSignOut,
+  isAiActive,
+  onOpenAiModal,
 }: TopBarProps) {
   const firstName =
     user?.displayName?.trim().split(/\s+/)[0] ||
@@ -56,7 +61,7 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#1E2738] bg-[#0B0F17]/95 backdrop-blur-sm">
-      <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-6 sm:px-4 lg:gap-8 lg:px-6">
+      <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4 lg:gap-6 lg:px-6">
         {/* Zone 1: Single-element brand wordmark */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <button
@@ -107,12 +112,49 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: Discreet Cloud Auth / Sync Control */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Discreet AI Indicator + Cloud Auth / Sync Control */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAiModal}
+            data-testid="ai-status-badge"
+            title={
+              isAiActive
+                ? 'Diagnóstico Gemini ativo — clique para opções de chave API'
+                : 'Configurar chave opcional da API do Gemini'
+            }
+            aria-label={
+              isAiActive
+                ? 'IA Ativa — abrir configurações opcionais da chave API'
+                : 'Configurar chave da API do Gemini'
+            }
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              isAiActive
+                ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-200 hover:border-emerald-400/55 hover:text-white'
+                : 'border-[#253147] bg-[#121927] text-slate-300 hover:border-sky-400/55 hover:text-white'
+            }`}
+          >
+            {isAiActive ? (
+              <>
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>IA Ativa</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">IA</span>
+                <span className="hidden sm:inline">Chave IA</span>
+              </>
+            )}
+          </button>
+
           {user ? (
             <div className="flex items-center gap-2">
               <span
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-300 max-w-[150px] truncate"
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-300 max-w-[140px] truncate"
                 title={user.email ?? firstName}
               >
                 {isSyncingCloud ? (
@@ -137,12 +179,12 @@ export function TopBar({
               type="button"
               onClick={onOpenAuthModal}
               aria-label="Entrar / Salvar Progresso na Nuvem"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/60 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/60 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
             >
               <Cloud className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
               <span className="sm:hidden">Entrar</span>
               <span className="hidden sm:inline xl:hidden">Entrar na Nuvem</span>
-              <span className="hidden xl:inline">Entrar / Salvar Progresso na Nuvem</span>
+              <span className="hidden xl:inline">Entrar / Salvar Progresso</span>
             </button>
           )}
         </div>
