@@ -4,15 +4,16 @@
  *
  * - Baixa todas as questões oficiais disponíveis em https://api.enem.dev/v1/exams (2009–2023),
  *   paginando de 50 em 50.
- * - Classifica os enunciados em lotes de 50 questões usando `gemini-2.5-flash` (@google/genai)
- *   com saída estruturada JSON (`year`, `index`, `area`, `assuntos`, `nivel_tri`, `habilidade_inep`).
- * - Suporta execução incremental (reaproveita itens já classificados pelo Gemini em public/enem-index.json;
- *   passe `--force` para reclassificar tudo do zero).
- * - Salva o resultado compactado diretamente em `public/enem-index.json`.
+ * - Classifica os enunciados em lotes de 50 questões via Gemini (@google/genai) com saída
+ *   estruturada JSON (`year`, `index`, `area`, `assuntos`, `nivel_tri`, `habilidade_inep`).
+ * - Resiliência contra erros 503/429: até 6 tentativas por lote com backoff exponencial e
+ *   fallback automático de modelo (`gemini-4-hydrogen` -> `gemini-3.1-flash-lite` -> `gemini-2.5-flash`).
+ * - Salvamento incremental atômico (checkpoint imediato em `public/enem-index.json` após CADA lote)
+ *   e retomada automática sem reclassificar questões já presentes no índice (use `--force` para zerar).
  */
 
-import { GoogleGenAI, Type } from '@google/genai';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,7 +26,18 @@ const MIN_YEAR = 2009;
 const MAX_YEAR = 2023;
 const PAGE_LIMIT = 50;
 const GEMINI_BATCH_SIZE = 50;
-const MODEL_NAME = process.env.GEMINI_INDEX_MODEL || 'gemini-4-hydrogen';
+const MODEL_NAME = process.env.GEMINI_INDEX_MODEL?.trim() || 'gemini-4-hydrogen';
+const FALLBACK_MODELS = (
+  process.env.GEMINI_FALLBACK_MODELS || 'gemini-3.1-flash-lite,gemini-2.5-flash'
+)
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
+const MAX_BATCH_ATTEMPTS = 6;
+const BASE_RETRY_DELAY_MS = 2000;
+const MAX_RETRY_DELAY_MS = 32000;
+const INTER_BATCH_DELAY_MS = 500;
+const ENEM_PAGE_DELAY_MS = 100;
 const FORCE_REBUILD = process.argv.includes('--force');
 
 const VALID_AREAS = new Set([
@@ -38,6 +50,77 @@ const VALID_LETTERS = new Set(['A', 'B', 'C', 'D', 'E']);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function buildModelSchedule(
+  primaryModel = MODEL_NAME,
+  fallbackModels = FALLBACK_MODELS,
+  maxAttempts = MAX_BATCH_ATTEMPTS
+) {
+  const uniqueModels = [];
+  for (const candidate of [primaryModel, ...fallbackModels]) {
+    const clean = String(candidate ?? '').trim();
+    if (clean && !uniqueModels.includes(clean)) {
+      uniqueModels.push(clean);
+    }
+  }
+  if (uniqueModels.length === 0) {
+    uniqueModels.push('gemini-4-hydrogen');
+  }
+
+  // Distribui as tentativas em blocos de 2 por modelo (ex.: 2x principal, 2x fallback 1, 2x fallback 2)
+  const schedule = [];
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const modelIndex = Math.min(Math.floor(attempt / 2), uniqueModels.length - 1);
+    schedule.push(uniqueModels[modelIndex]);
+  }
+  return schedule;
+}
+
+export function isNotFoundError(err) {
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  const status = Number(err?.status ?? err?.code ?? 0);
+  return status === 404 || msg.includes('404') || msg.includes('not_found') || msg.includes('not found');
+}
+
+export function isTransientRateOrOverloadError(err) {
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  const status = Number(err?.status ?? err?.code ?? 0);
+  return (
+    status === 503 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 504 ||
+    msg.includes('503') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('429') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('rate limit') ||
+    msg.includes('quota') ||
+    msg.includes('etimedout') ||
+    msg.includes('econnreset') ||
+    msg.includes('fetch failed')
+  );
+}
+
+export function computeBackoffMs(attempt, jitterMs = Math.floor(Math.random() * 500)) {
+  const exp = BASE_RETRY_DELAY_MS * Math.pow(2, Math.max(0, attempt));
+  return Math.min(MAX_RETRY_DELAY_MS, exp) + Math.max(0, jitterMs);
+}
+
+export function buildGenerateConfig(model, baseConfig) {
+  const config = { ...baseConfig };
+  // Gemini 4 usa ThinkingLevel.HIGH por padrão; LOW reduz drasticamente a latência na classificação em lote.
+  // Modelos Gemini 2.5 e 3.1-flash-lite não precisam (ou não suportam) thinkingLevel explícito aqui.
+  if (String(model).startsWith('gemini-4')) {
+    config.thinkingConfig = {
+      thinkingLevel: ThinkingLevel.LOW,
+    };
+  }
+  return config;
 }
 
 function normalizeDiscipline(raw) {
@@ -186,13 +269,24 @@ async function fetchAllQuestionsForYear(year) {
     const hasMore = Boolean(payload?.metadata?.hasMore);
     if (!hasMore || list.length < PAGE_LIMIT) break;
     offset += PAGE_LIMIT;
-    await sleep(150);
+    await sleep(ENEM_PAGE_DELAY_MS);
   }
 
   return Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
 }
 
-async function classifyBatchWithGemini(ai, batch) {
+export async function classifyBatchWithGemini(
+  ai,
+  batch,
+  options = {}
+) {
+  const schedule = buildModelSchedule(
+    options.primaryModel ?? MODEL_NAME,
+    options.fallbackModels ?? FALLBACK_MODELS,
+    options.maxAttempts ?? MAX_BATCH_ATTEMPTS
+  );
+  const sleepFn = options.sleepFn ?? sleep;
+
   const compactItems = batch.map((q) => {
     const stem = `${q.context} ${q.alternativesIntroduction}`
       .replace(/!\[[^\]]*\]\([^)]+\)/g, '[imagem]')
@@ -221,48 +315,57 @@ Para CADA questão, retorne exatamente:
 Questões do lote:
 ${JSON.stringify(compactItems)}`;
 
-  let lastError;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'Você é um especialista sênior em taxonomia curricular do ENEM, Matriz INEP e psicometria TRI. Responda estritamente no schema JSON solicitado, preservando todos os pares (year, index) enviados.',
-          responseMimeType: 'application/json',
-          responseSchema: {
+  const baseConfig = {
+    systemInstruction:
+      'Você é um especialista sênior em taxonomia curricular do ENEM, Matriz INEP e psicometria TRI. Responda estritamente no schema JSON solicitado, preservando todos os pares (year, index) enviados.',
+    responseMimeType: 'application/json',
+    responseSchema: {
+      type: Type.OBJECT,
+      properties: {
+        items: {
+          type: Type.ARRAY,
+          items: {
             type: Type.OBJECT,
             properties: {
-              items: {
+              year: { type: Type.INTEGER },
+              index: { type: Type.INTEGER },
+              area: { type: Type.STRING },
+              assuntos: {
                 type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    year: { type: Type.INTEGER },
-                    index: { type: Type.INTEGER },
-                    area: { type: Type.STRING },
-                    assuntos: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                    },
-                    nivel_tri: { type: Type.STRING },
-                    habilidade_inep: { type: Type.STRING },
-                  },
-                  required: [
-                    'year',
-                    'index',
-                    'area',
-                    'assuntos',
-                    'nivel_tri',
-                    'habilidade_inep',
-                  ],
-                },
+                items: { type: Type.STRING },
               },
+              nivel_tri: { type: Type.STRING },
+              habilidade_inep: { type: Type.STRING },
             },
-            required: ['items'],
+            required: [
+              'year',
+              'index',
+              'area',
+              'assuntos',
+              'nivel_tri',
+              'habilidade_inep',
+            ],
           },
         },
+      },
+      required: ['items'],
+    },
+  };
+
+  let lastError;
+  const unavailableModels = new Set();
+
+  for (let attempt = 0; attempt < schedule.length; attempt += 1) {
+    const currentModel = schedule[attempt];
+    if (unavailableModels.has(currentModel)) {
+      continue;
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: currentModel,
+        contents: prompt,
+        config: buildGenerateConfig(currentModel, baseConfig),
       });
 
       const parsed = JSON.parse((response.text ?? '{"items":[]}').trim());
@@ -293,20 +396,45 @@ ${JSON.stringify(compactItems)}`;
         });
       }
 
-      return results;
+      return { items: results, modelUsed: currentModel };
     } catch (err) {
       lastError = err;
-      const waitMs = 2000 * Math.pow(2, attempt);
-      console.warn(
-        `[Aviso] Falha na classificação do lote (tentativa ${attempt + 1}/4): ${
-          err instanceof Error ? err.message : String(err)
-        }. Aguardando ${waitMs}ms...`
+      const errMsg = err instanceof Error ? err.message : String(err);
+
+      if (isNotFoundError(err)) {
+        unavailableModels.add(currentModel);
+      }
+
+      const nextAttemptIdx = schedule.findIndex(
+        (m, idx) => idx > attempt && !unavailableModels.has(m)
       );
-      await sleep(waitMs);
+      if (nextAttemptIdx === -1) {
+        break;
+      }
+
+      const nextModel = schedule[nextAttemptIdx];
+      const switchingModel = nextModel !== currentModel;
+      const waitMs = isNotFoundError(err)
+        ? 300
+        : computeBackoffMs(attempt, options.jitterMs);
+
+      const errorKind = isTransientRateOrOverloadError(err)
+        ? '503/429 ou instabilidade'
+        : isNotFoundError(err)
+          ? 'modelo indisponível (404)'
+          : 'erro de resposta';
+
+      console.warn(
+        `[Aviso] Falha no lote com ${currentModel} (${errorKind}, tentativa ${attempt + 1}/${schedule.length}): ${errMsg}. ` +
+          (switchingModel
+            ? `Alternando para fallback ${nextModel} em ${waitMs}ms...`
+            : `Nova tentativa em ${waitMs}ms...`)
+      );
+      await sleepFn(waitMs);
     }
   }
 
-  throw lastError;
+  throw lastError ?? new Error('Falha ao classificar lote após todas as tentativas.');
 }
 
 async function saveCompactIndex(itemsMap) {
@@ -324,7 +452,9 @@ async function saveCompactIndex(itemsMap) {
   };
 
   await mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
-  await writeFile(OUTPUT_PATH, JSON.stringify(payload), 'utf8');
+  const tempPath = `${OUTPUT_PATH}.tmp`;
+  await writeFile(tempPath, JSON.stringify(payload), 'utf8');
+  await rename(tempPath, OUTPUT_PATH);
   return payload.totalQuestions;
 }
 
@@ -346,7 +476,11 @@ async function main() {
     },
   });
 
-  console.log(`[ENEM Indexer] Iniciando indexação (${MIN_YEAR}–${MAX_YEAR}) com ${MODEL_NAME}...`);
+  const schedulePreview = Array.from(new Set(buildModelSchedule()));
+  console.log(
+    `[ENEM Indexer] Iniciando indexação (${MIN_YEAR}–${MAX_YEAR}) · Modelo principal: ${MODEL_NAME} · Fallbacks: ${schedulePreview.slice(1).join(', ') || 'nenhum'} · Máx. tentativas/lote: ${MAX_BATCH_ATTEMPTS}`
+  );
+
   const indexedMap = await loadExistingGeminiItems();
   if (indexedMap.size > 0) {
     console.log(`[ENEM Indexer] ${indexedMap.size} questões já classificadas carregadas do cache.`);
@@ -357,34 +491,49 @@ async function main() {
 
   let newlyClassified = 0;
 
-  for (const year of years) {
-    console.log(`\n[ENEM ${year}] Baixando questões oficiais (paginação de ${PAGE_LIMIT} em ${PAGE_LIMIT})...`);
-    const questions = await fetchAllQuestionsForYear(year);
-    const pending = questions.filter((q) => !indexedMap.has(buildItemKey(q.year, q.index)));
-
-    console.log(
-      `[ENEM ${year}] ${questions.length} válidas encontradas · ${pending.length} pendentes de classificação.`
-    );
-
-    for (let i = 0; i < pending.length; i += GEMINI_BATCH_SIZE) {
-      const batch = pending.slice(i, i + GEMINI_BATCH_SIZE);
-      const batchNum = Math.floor(i / GEMINI_BATCH_SIZE) + 1;
-      const totalBatches = Math.ceil(pending.length / GEMINI_BATCH_SIZE);
+  try {
+    for (const year of years) {
+      console.log(
+        `\n[ENEM ${year}] Baixando questões oficiais (paginação de ${PAGE_LIMIT} em ${PAGE_LIMIT})...`
+      );
+      const questions = await fetchAllQuestionsForYear(year);
+      const pending = questions.filter((q) => !indexedMap.has(buildItemKey(q.year, q.index)));
 
       console.log(
-        `[ENEM ${year}] Classificando lote ${batchNum}/${totalBatches} (${batch.length} questões)...`
+        `[ENEM ${year}] ${questions.length} válidas encontradas · ${pending.length} pendentes de classificação.`
       );
 
-      const classified = await classifyBatchWithGemini(ai, batch);
-      for (const entry of classified) {
-        indexedMap.set(buildItemKey(entry.year, entry.index), entry);
-        newlyClassified += 1;
-      }
+      for (let i = 0; i < pending.length; i += GEMINI_BATCH_SIZE) {
+        const batch = pending.slice(i, i + GEMINI_BATCH_SIZE);
+        const batchNum = Math.floor(i / GEMINI_BATCH_SIZE) + 1;
+        const totalBatches = Math.ceil(pending.length / GEMINI_BATCH_SIZE);
 
-      // Checkpoint progressivo a cada lote para resiliência
-      await saveCompactIndex(indexedMap);
-      await sleep(1200);
+        console.log(
+          `[ENEM ${year}] Classificando lote ${batchNum}/${totalBatches} (${batch.length} questões)...`
+        );
+
+        const { items: classified, modelUsed } = await classifyBatchWithGemini(ai, batch);
+        for (const entry of classified) {
+          indexedMap.set(buildItemKey(entry.year, entry.index), entry);
+          newlyClassified += 1;
+        }
+
+        // Checkpoint atômico imediato a cada lote concluído
+        const totalSaved = await saveCompactIndex(indexedMap);
+        console.log(
+          `[Checkpoint] Salvo public/enem-index.json (${totalSaved} questões no total · +${classified.length} neste lote via ${modelUsed}).`
+        );
+        await sleep(INTER_BATCH_DELAY_MS);
+      }
     }
+  } catch (err) {
+    if (indexedMap.size > 0 && newlyClassified > 0) {
+      const preserved = await saveCompactIndex(indexedMap);
+      console.error(
+        `\n[ENEM Indexer] Execução interrompida após erro persistente da API, mas ${preserved} questões (${newlyClassified} novas nesta execução) foram preservadas com segurança em public/enem-index.json.`
+      );
+    }
+    throw err;
   }
 
   const totalSaved = await saveCompactIndex(indexedMap);
@@ -393,7 +542,12 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error('[ENEM Indexer] Falha fatal:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  typeof process.argv[1] === 'string' && path.resolve(process.argv[1]) === __filename;
+
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error('[ENEM Indexer] Falha fatal:', err);
+    process.exit(1);
+  });
+}

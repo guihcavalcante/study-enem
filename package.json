@@ -10,7 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "generate-index": "node scripts/generate-index.mjs",
-    "test": "tsx --test src/utils/triEngine.test.ts src/utils/enemClient.test.ts src/utils/cloudSync.test.ts src/utils/keyboardShortcuts.test.ts src/utils/topicEngine.test.ts src/utils/semanticIndex.test.ts firestore.rules.test.ts"
+    "test": "tsx --test src/utils/triEngine.test.ts src/utils/enemClient.test.ts src/utils/cloudSync.test.ts src/utils/keyboardShortcuts.test.ts src/utils/topicEngine.test.ts src/utils/semanticIndex.test.ts scripts/generate-index.test.mjs firestore.rules.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
