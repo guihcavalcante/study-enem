@@ -25,7 +25,7 @@ const MIN_YEAR = 2009;
 const MAX_YEAR = 2023;
 const PAGE_LIMIT = 50;
 const GEMINI_BATCH_SIZE = 50;
-const MODEL_NAME = process.env.GEMINI_INDEX_MODEL || 'gemini-3.8-flash';
+const MODEL_NAME = process.env.GEMINI_INDEX_MODEL || 'gemini-4-hydrogen';
 const FORCE_REBUILD = process.argv.includes('--force');
 
 const VALID_AREAS = new Set([
