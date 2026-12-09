@@ -47,7 +47,6 @@ import {
   type GeminiClientStatus,
 } from './utils/enemClient';
 import {
-  clearCloudAttempts,
   deleteSavedErrorFromCloud,
   mergeMasteredTopics,
   saveAttemptToCloud,
@@ -56,6 +55,13 @@ import {
   upsertSavedErrorToCloud,
 } from './utils/cloudSync';
 import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
+import {
+  applyThemeToDocument,
+  loadThemePreference,
+  saveThemePreference,
+  toggleThemeMode,
+  type ThemeMode,
+} from './utils/theme';
 import type {
   ActiveView,
   AlternativeLetter,
@@ -65,7 +71,6 @@ import type {
   EnemExamSummary,
   EnemQuestion,
   MasteredTopicEntry,
-  PracticeView,
   QuestionClassification,
   SavedErrorEntry,
   TriLevelFilter,
@@ -93,12 +98,22 @@ export default function App() {
     return null;
   });
   const [activeView, setActiveView] = useState<ActiveView>('topic');
-  const [lastPracticeView, setLastPracticeView] = useState<PracticeView>('topic');
+  const [theme, setTheme] = useState<ThemeMode>(() => loadThemePreference());
   const [externalTopicRequest, setExternalTopicRequest] = useState<{
     topic: string;
     nonce: number;
+    preferAdvanced?: boolean;
   } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    saveThemePreference(theme);
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => toggleThemeMode(prev));
+  }, []);
 
   // Optional Cloud Auth & Sync (Guest Mode works immediately via LocalStorage)
   const [user, setUser] = useState<User | null>(null);
@@ -515,6 +530,8 @@ export default function App() {
 
       try {
         const feedback = await diagnoseAttemptWithGemini({
+          year: question.year,
+          questionIndex: question.index,
           title: question.title,
           discipline: question.discipline,
           context: question.context,
@@ -712,25 +729,8 @@ export default function App() {
     resetQuestionInteraction();
   };
 
-  const handleResetSession = () => {
-    setAttempts([]);
-    saveAttemptsToStorage([]);
-    setCurrentIndex(0);
-    resetQuestionInteraction();
-
-    const activeCloudUser = cloudUserRef.current;
-    if (activeCloudUser?.emailVerified) {
-      void clearCloudAttempts(activeCloudUser.uid).catch(() => {
-        setCloudSyncError('Não foi possível limpar o histórico da nuvem agora.');
-      });
-    }
-  };
-
   const handleChangeView = useCallback((view: ActiveView) => {
     setActiveView(view);
-    if (view !== 'learn') {
-      setLastPracticeView(view);
-    }
   }, []);
 
   const handleTopicMastered = useCallback((entry: MasteredTopicEntry) => {
@@ -750,14 +750,20 @@ export default function App() {
     }
   }, []);
 
-  const handlePracticeOfficialTopic = useCallback((topic: string) => {
-    const cleaned = topic.trim();
-    if (!cleaned) return;
-    setExternalTopicRequest({ topic: cleaned, nonce: Date.now() });
-    setLastPracticeView('topic');
-    setActiveView('topic');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const handlePracticeOfficialTopic = useCallback(
+    (topic: string, options?: { preferAdvanced?: boolean }) => {
+      const cleaned = topic.trim();
+      if (!cleaned) return;
+      setExternalTopicRequest({
+        topic: cleaned,
+        nonce: Date.now(),
+        preferAdvanced: Boolean(options?.preferAdvanced),
+      });
+      setActiveView('topic');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
+  );
 
   const handleContinueAsGuest = (initialView: ActiveView = 'topic') => {
     saveSessionAccessMode('guest');
@@ -841,6 +847,8 @@ export default function App() {
         <WelcomeGate
           localAttemptsCount={attempts.length}
           localErrorsCount={savedErrors.length}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           onContinueAsGuest={handleContinueAsGuest}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}
         />
@@ -855,62 +863,60 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-[#E6ECF5] flex flex-col overflow-x-clip">
-      <TopBar
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0B0F17] dark:text-[#E6ECF5] flex overflow-x-clip">
+      <Sidebar
         activeView={activeView}
-        lastPracticeView={lastPracticeView}
         onChangeView={handleChangeView}
         savedErrorsCount={savedErrors.length}
         masteredCount={masteredTopics.length}
-        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-        user={user}
-        isSyncingCloud={isSyncingCloud}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
-        onSignOut={() => void handleSignOut()}
-        isAiActive={geminiStatus.active}
-        onOpenAiModal={() => setIsGeminiModalOpen(true)}
+        masteredXp={masteredXp}
+        exams={exams}
+        selectedYear={selectedYear}
+        onSelectYear={(year) => {
+          setSelectedYear(year);
+          setMobileSidebarOpen(false);
+        }}
+        selectedDiscipline={selectedDiscipline}
+        onSelectDiscipline={(disc) => {
+          setSelectedDiscipline(disc);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+          setMobileSidebarOpen(false);
+        }}
+        selectedTriLevel={selectedTriLevel}
+        onSelectTriLevel={(level) => {
+          setSelectedTriLevel(level);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+          setMobileSidebarOpen(false);
+        }}
+        sniperMode={sniperMode}
+        onToggleSniperMode={() => {
+          setSniperMode((prev) => !prev);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+        }}
+        streak={streak}
+        totalAnswered={triEstimate.totalAnswered}
+        accuracyPercent={triEstimate.accuracyPercent}
+        questionCountInFilter={filteredQuestions.length}
+        isOpenMobile={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+        onResetFilters={handleResetFilters}
       />
 
-      <div className="flex flex-1 min-w-0">
-        <Sidebar
+      <div className="flex flex-1 min-w-0 flex-col">
+        <TopBar
           activeView={activeView}
-          onChangeView={handleChangeView}
-          savedErrorsCount={savedErrors.length}
-          masteredCount={masteredTopics.length}
-          masteredXp={masteredXp}
-          exams={exams}
-          selectedYear={selectedYear}
-          onSelectYear={(year) => {
-            setSelectedYear(year);
-            setMobileSidebarOpen(false);
-          }}
-          selectedDiscipline={selectedDiscipline}
-          onSelectDiscipline={(disc) => {
-            setSelectedDiscipline(disc);
-            setCurrentIndex(0);
-            resetQuestionInteraction();
-            setMobileSidebarOpen(false);
-          }}
-          selectedTriLevel={selectedTriLevel}
-          onSelectTriLevel={(level) => {
-            setSelectedTriLevel(level);
-            setCurrentIndex(0);
-            resetQuestionInteraction();
-            setMobileSidebarOpen(false);
-          }}
-          sniperMode={sniperMode}
-          onToggleSniperMode={() => {
-            setSniperMode((prev) => !prev);
-            setCurrentIndex(0);
-            resetQuestionInteraction();
-          }}
-          streak={streak}
-          triEstimate={triEstimate}
-          questionCountInFilter={filteredQuestions.length}
-          isOpenMobile={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-          onResetFilters={handleResetFilters}
-          onResetSession={handleResetSession}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          user={user}
+          isSyncingCloud={isSyncingCloud}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          onSignOut={() => void handleSignOut()}
+          isAiActive={geminiStatus.active}
+          onOpenAiModal={() => setIsGeminiModalOpen(true)}
         />
 
         <main className="flex-1 min-w-0 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
@@ -920,10 +926,10 @@ export default function App() {
               {user && !isEmailVerified && (
                 <div
                   role="status"
-                  className="flex flex-col gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/8 px-4 py-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/8 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-2">
-                    <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                     <span>
                       Confirme seu e-mail ({user.email}) para ativar a sincronização automática na
                       nuvem. Enquanto isso, tudo segue salvo localmente.
@@ -934,7 +940,7 @@ export default function App() {
                       type="button"
                       disabled={isCheckingVerification}
                       onClick={() => void handleCheckEmailVerification()}
-                      className="rounded-md bg-amber-400/20 px-2.5 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-400/30 disabled:opacity-50 whitespace-nowrap"
+                      className="rounded-md bg-amber-200/80 px-2.5 py-1 font-semibold text-amber-950 transition-colors hover:bg-amber-300/80 disabled:opacity-50 dark:bg-amber-400/20 dark:text-amber-100 dark:hover:bg-amber-400/30 whitespace-nowrap"
                     >
                       Já confirmei meu e-mail
                     </button>
@@ -942,7 +948,7 @@ export default function App() {
                       type="button"
                       disabled={isCheckingVerification}
                       onClick={() => void handleResendVerification()}
-                      className="text-amber-200/90 underline-offset-2 hover:underline disabled:opacity-50 whitespace-nowrap"
+                      className="text-amber-800 underline-offset-2 hover:underline disabled:opacity-50 dark:text-amber-200/90 whitespace-nowrap"
                     >
                       Reenviar link
                     </button>
@@ -953,17 +959,17 @@ export default function App() {
               {cloudNotice && (
                 <div
                   role="status"
-                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-4 py-2.5 text-xs text-emerald-200"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/8 dark:text-emerald-200"
                 >
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                     <span>{cloudNotice}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setCloudNotice(null)}
                     aria-label="Fechar aviso"
-                    className="text-emerald-300/80 hover:text-white"
+                    className="text-emerald-700 hover:text-emerald-950 dark:text-emerald-300/80 dark:hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -973,17 +979,17 @@ export default function App() {
               {cloudSyncError && (
                 <div
                   role="alert"
-                  className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-200"
                 >
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
                     <span>{cloudSyncError}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setCloudSyncError(null)}
                     aria-label="Fechar aviso de erro"
-                    className="text-rose-300/80 hover:text-white"
+                    className="text-rose-700 hover:text-rose-950 dark:text-rose-300/80 dark:hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -998,6 +1004,7 @@ export default function App() {
               onTopicMastered={handleTopicMastered}
               onPracticeOfficialTopic={handlePracticeOfficialTopic}
               onOpenAiModal={() => setIsGeminiModalOpen(true)}
+              isCloudSignedIn={Boolean(user && isEmailVerified)}
             />
           ) : activeView === 'notebook' ? (
             <ErrorNotebookView
@@ -1010,6 +1017,7 @@ export default function App() {
             <TopicPracticeView
               isModalOpen={isAuthModalOpen || isGeminiModalOpen || mobileSidebarOpen}
               savedErrors={savedErrors}
+              masteredTopics={masteredTopics}
               classifications={classifications}
               onCacheClassification={handleCacheClassification}
               onRecordAttempt={handleRecordAttempt}
@@ -1024,16 +1032,16 @@ export default function App() {
               {dataSource === 'fallback' && sourceNotice && (
                 <div
                   role="status"
-                  className="mb-6 flex flex-col gap-2 rounded-xl border border-amber-500/35 bg-amber-500/8 px-4 py-3 text-xs text-amber-200 sm:flex-row sm:items-center sm:justify-between"
+                  className="mb-6 flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/8 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                     <span>{sourceNotice}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => void fetchQuestions(selectedYear, selectedDiscipline)}
-                    className="inline-flex items-center gap-1.5 font-medium text-amber-100 underline-offset-2 hover:underline whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 font-medium text-amber-950 underline-offset-2 hover:underline dark:text-amber-100 whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Tentar API novamente</span>
@@ -1043,35 +1051,38 @@ export default function App() {
 
               {isLoadingQuestions ? (
                 <div className="space-y-6 animate-pulse" aria-busy="true">
-                  <div className="space-y-3 border-b border-[#1E2738] pb-5">
-                    <div className="h-3.5 w-56 rounded bg-[#182132]" />
-                    <div className="h-7 w-72 rounded bg-[#1D273B]" />
-                    <div className="h-3.5 w-80 rounded bg-[#161F2F]" />
+                  <div className="space-y-3 border-b border-slate-200 dark:border-[#1E2738] pb-5">
+                    <div className="h-3.5 w-56 rounded bg-slate-200 dark:bg-[#182132]" />
+                    <div className="h-7 w-72 rounded bg-slate-200 dark:bg-[#1D273B]" />
+                    <div className="h-3.5 w-80 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
                   </div>
                   <div className="space-y-3">
-                    <div className="h-4 w-full rounded bg-[#161F2F]" />
-                    <div className="h-4 w-11/12 rounded bg-[#161F2F]" />
-                    <div className="h-4 w-4/5 rounded bg-[#161F2F]" />
+                    <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+                    <div className="h-4 w-11/12 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+                    <div className="h-4 w-4/5 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
                   </div>
                   <div className="space-y-2.5 pt-2">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <div key={n} className="h-14 w-full rounded-xl bg-[#111725] border border-[#1E2738]" />
+                      <div
+                        key={n}
+                        className="h-14 w-full rounded-xl bg-white border border-slate-200 dark:bg-[#111725] dark:border-[#1E2738]"
+                      />
                     ))}
                   </div>
                 </div>
               ) : !activeQuestion || !activeClassification ? (
-                <div className="rounded-xl border border-[#1E2738] bg-[#101624] px-6 py-12 text-center">
-                  <h2 className="text-lg font-semibold text-white">
+                <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-[#1E2738] dark:bg-[#101624]">
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                     Nenhuma questão encontrada para esses filtros
                   </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
+                  <p className="mx-auto mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
                     A combinação atual de Área, Nível TRI e Modo Sniper não retornou questões neste
                     caderno. Limpe os filtros ou selecione outra edição do ENEM.
                   </p>
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="mt-5 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+                    className="mt-5 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
                   >
                     Limpar filtros
                   </button>

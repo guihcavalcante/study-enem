@@ -5,13 +5,15 @@ import {
   FEYNMAN_BONUS_XP,
   calculateMasteryXp,
   calculateTotalMasteryXp,
+  formatMasteryDate,
   groupHighIncidenceTopicsByArea,
   makeMasteryTopicKey,
   normalizeFeynmanEvaluation,
   normalizeMasteryTrail,
+  prioritizeAdvancedSemanticItems,
 } from './masteryEngine';
 import { mergeMasteredTopics } from './cloudSync';
-import type { IndexedTopicSummary, MasteredTopicEntry } from '../types/enem';
+import type { IndexedTopicSummary, MasteredTopicEntry, SemanticIndexItem } from '../types/enem';
 
 test('makeMasteryTopicKey generates stable Firestore-safe slugs', () => {
   assert.equal(makeMasteryTopicKey('Progressão Aritmética'), 'progressao_aritmetica');
@@ -185,3 +187,26 @@ test('mergeMasteredTopics preserves highest XP and Feynman flags across local an
   assert.equal(merged[0].feynmanCompleted, true);
   assert.equal(merged[1].topicKey, 'ecologia');
 });
+
+test('formatMasteryDate formats today, yesterday, and calendar dates in Portuguese', () => {
+  const now = new Date(2026, 10, 29, 14, 0, 0).getTime(); // 29 nov. 2026
+  assert.equal(formatMasteryDate(new Date(2026, 10, 29, 9, 30, 0).getTime(), now), 'Hoje');
+  assert.equal(formatMasteryDate(new Date(2026, 10, 28, 18, 0, 0).getTime(), now), 'Ontem');
+  assert.equal(formatMasteryDate(new Date(2026, 9, 5, 12, 0, 0).getTime(), now), '05 out. 2026');
+});
+
+test('prioritizeAdvancedSemanticItems places Difícil and Médio official questions first', () => {
+  const items: SemanticIndexItem[] = [
+    { year: 2023, index: 140, area: 'matematica', assuntos: ['PA'], nivel_tri: 'Fácil', habilidade_inep: 'H1' },
+    { year: 2021, index: 155, area: 'matematica', assuntos: ['PA'], nivel_tri: 'Difícil', habilidade_inep: 'H2' },
+    { year: 2022, index: 148, area: 'matematica', assuntos: ['PA'], nivel_tri: 'Médio', habilidade_inep: 'H3' },
+    { year: 2023, index: 162, area: 'matematica', assuntos: ['PA'], nivel_tri: 'Difícil', habilidade_inep: 'H4' },
+  ];
+
+  const ordered = prioritizeAdvancedSemanticItems(items);
+  assert.deepEqual(
+    ordered.map((item) => `${item.nivel_tri}-${item.year}`),
+    ['Difícil-2023', 'Difícil-2021', 'Médio-2022', 'Fácil-2023']
+  );
+});
+

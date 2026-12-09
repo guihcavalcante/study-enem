@@ -28,6 +28,10 @@ import {
   filterAutocompleteSuggestions,
   querySemanticIndex,
 } from '../utils/semanticIndex';
+import {
+  makeMasteryTopicKey,
+  prioritizeAdvancedSemanticItems,
+} from '../utils/masteryEngine';
 import { SUGGESTED_TOPICS, normalizeText } from '../utils/topicEngine';
 import { DISCIPLINE_LABELS, getBaselineClassification } from '../utils/triEngine';
 import { resolvePracticeShortcut } from '../utils/keyboardShortcuts';
@@ -38,6 +42,7 @@ import type {
   DiagnosticFeedback,
   EnemQuestion,
   IndexedTopicSummary,
+  MasteredTopicEntry,
   QuestionClassification,
   SavedErrorEntry,
   SemanticIndexDocument,
@@ -47,6 +52,7 @@ import type {
 interface TopicPracticeViewProps {
   isModalOpen: boolean;
   savedErrors: SavedErrorEntry[];
+  masteredTopics?: MasteredTopicEntry[];
   classifications: Record<string, QuestionClassification>;
   onCacheClassification: (questionId: string, classification: QuestionClassification) => void;
   onRecordAttempt: (record: AttemptRecord) => void;
@@ -60,7 +66,7 @@ interface TopicPracticeViewProps {
   }) => void;
   onEnrichSavedDiagnostic: (questionId: string, feedback: DiagnosticFeedback) => void;
   onOpenAiModal?: () => void;
-  externalTopicRequest?: { topic: string; nonce: number } | null;
+  externalTopicRequest?: { topic: string; nonce: number; preferAdvanced?: boolean } | null;
 }
 
 const SHORT_DISCIPLINE_LABELS: Record<ConcreteDiscipline, string> = {
@@ -73,6 +79,7 @@ const SHORT_DISCIPLINE_LABELS: Record<ConcreteDiscipline, string> = {
 export function TopicPracticeView({
   isModalOpen,
   savedErrors,
+  masteredTopics = [],
   classifications,
   onCacheClassification,
   onRecordAttempt,
@@ -91,6 +98,7 @@ export function TopicPracticeView({
 
   // Estado do Assunto Ativo (suporta fila instantânea do índice OU fallback multi-ano oficial)
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
+  const [isAdvancedMode, setIsAdvancedMode] = useState(false);
   const [activeDiscipline, setActiveDiscipline] = useState<ConcreteDiscipline>('matematica');
   const [indexedQueue, setIndexedQueue] = useState<SemanticIndexItem[]>([]);
   const [fallbackQuestions, setFallbackQuestions] = useState<EnemQuestion[]>([]);
@@ -98,6 +106,11 @@ export function TopicPracticeView({
   const [yearsScanned, setYearsScanned] = useState<number[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingQuestion, setIsLoadingQuestion] = useState(false);
+
+  const masteredTopicKeys = useMemo(
+    () => new Set(masteredTopics.map((entry) => entry.topicKey)),
+    [masteredTopics]
+  );
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedLetter, setSelectedLetter] = useState<AlternativeLetter | null>(null);
@@ -267,13 +280,15 @@ export function TopicPracticeView({
   );
 
   const launchTopicSearch = useCallback(
-    async (rawTopic: string) => {
+    async (rawTopic: string, options?: { preferAdvanced?: boolean }) => {
       const cleaned = rawTopic.trim();
       if (!cleaned) return;
 
+      const preferAdvanced = Boolean(options?.preferAdvanced);
       const requestId = ++searchRequestIdRef.current;
       setQueryInput(cleaned);
       setActiveTopic(cleaned);
+      setIsAdvancedMode(preferAdvanced);
       setIsDropdownOpen(false);
       setHighlightedIndex(-1);
       searchInputRef.current?.blur();
@@ -289,7 +304,8 @@ export function TopicPracticeView({
         if (!semanticIndex) {
           setSemanticIndex(indexDoc);
         }
-        const matches = querySemanticIndex(indexDoc.items, cleaned);
+        const rawMatches = querySemanticIndex(indexDoc.items, cleaned);
+        const matches = preferAdvanced ? prioritizeAdvancedSemanticItems(rawMatches) : rawMatches;
         if (matches.length > 0) {
           setIndexedQueue(matches);
           setFallbackQuestions([]);
@@ -333,13 +349,15 @@ export function TopicPracticeView({
     [loadIndexedQuestionAt, onCacheClassification, resetInteraction, semanticIndex]
   );
 
-  // Ponte direta vinda da aba "Aprender & Dominar" (Etapa 4 -> Questões Oficiais deste Assunto)
+  // Ponte direta vinda da aba "Aprender & Dominar" (Etapa 4 ou "Aprofundar no Tema" no Histórico)
   const lastExternalNonceRef = useRef<number | null>(null);
   useEffect(() => {
     if (!externalTopicRequest?.topic) return;
     if (lastExternalNonceRef.current === externalTopicRequest.nonce) return;
     lastExternalNonceRef.current = externalTopicRequest.nonce;
-    void launchTopicSearch(externalTopicRequest.topic);
+    void launchTopicSearch(externalTopicRequest.topic, {
+      preferAdvanced: externalTopicRequest.preferAdvanced,
+    });
   }, [externalTopicRequest, launchTopicSearch]);
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -373,6 +391,7 @@ export function TopicPracticeView({
     searchRequestIdRef.current += 1;
     questionLoadIdRef.current += 1;
     setActiveTopic(null);
+    setIsAdvancedMode(false);
     setIndexedQueue([]);
     setFallbackQuestions([]);
     setActiveQuestion(null);
@@ -461,6 +480,8 @@ export function TopicPracticeView({
       setDiagnosticError(null);
       try {
         const feedback = await diagnoseAttemptWithGemini({
+          year: question.year,
+          questionIndex: question.index,
           title: question.title,
           discipline: question.discipline,
           context: question.context,
@@ -672,22 +693,36 @@ export function TopicPracticeView({
       {/* Command Bar + Intelligent Autocomplete */}
       <section aria-label="Treino Cirúrgico por Assunto" className="space-y-4">
         {!activeTopic ? (
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Treino Cirúrgico por Assunto
             </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
+            <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               Digite qualquer assunto que você acabou de estudar para consultar o índice oficial de
               provas do ENEM e resolver apenas questões reais do tema.
             </p>
           </div>
         ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-              <span className="font-semibold text-white">Assunto ativo:</span>
-              <span className="font-medium text-sky-300" data-testid="active-topic-label">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-900 dark:text-white">Assunto ativo:</span>
+              <span
+                className="font-medium text-sky-700 dark:text-sky-300"
+                data-testid="active-topic-label"
+              >
                 {activeTopic}
               </span>
+              {isAdvancedMode && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    data-testid="advanced-mode-indicator"
+                    className="font-semibold text-amber-700 dark:text-amber-300"
+                  >
+                    Aprofundamento (nível avançado)
+                  </span>
+                </>
+              )}
               {!isSearching && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -696,7 +731,7 @@ export function TopicPracticeView({
                     <>
                       <span aria-hidden="true">·</span>
                       <span
-                        className="font-mono tabular-nums text-slate-300"
+                        className="font-mono tabular-nums text-slate-700 dark:text-slate-300"
                         data-testid="topic-match-count"
                       >
                         {totalQuestions}{' '}
@@ -713,7 +748,7 @@ export function TopicPracticeView({
               <button
                 type="button"
                 onClick={handleChangeTopic}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Trocar assunto</span>
@@ -753,7 +788,7 @@ export function TopicPracticeView({
                 onKeyDown={handleInputKeyDown}
                 placeholder='Ex: "Porcentagem e Razão", "Progressão Aritmética", "Eletroquímica", "Era Vargas"...'
                 aria-label="Digite o assunto específico do ENEM que deseja treinar"
-                className="h-12 w-full rounded-xl border border-[#253147] bg-[#111725] pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-[#253147] dark:bg-[#111725] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400"
               />
             </div>
 
@@ -761,7 +796,7 @@ export function TopicPracticeView({
               type="submit"
               disabled={!queryInput.trim() || isSearching}
               data-testid="topic-search-submit"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:bg-[#1C2638] disabled:text-slate-500 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 dark:disabled:bg-[#1C2638] dark:disabled:text-slate-500 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
             >
               {isSearching ? (
                 <>
@@ -784,11 +819,12 @@ export function TopicPracticeView({
               role="listbox"
               data-testid="topic-autocomplete-list"
               aria-label="Sugestões de assuntos indexados do ENEM"
-              className="absolute left-0 right-0 sm:right-[164px] top-[54px] z-20 overflow-hidden rounded-xl border border-[#26344D] bg-[#0F1624] shadow-2xl"
+              className="absolute left-0 right-0 sm:right-[164px] top-[54px] z-20 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-[#26344D] dark:bg-[#0F1624] dark:shadow-2xl"
             >
-              <div className="divide-y divide-[#1A2336] max-h-72 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-[#1A2336] max-h-72 overflow-y-auto">
                 {autocompleteSuggestions.map((item, idx) => {
                   const isHighlighted = idx === highlightedIndex;
+                  const isMastered = masteredTopicKeys.has(makeMasteryTopicKey(item.topic));
                   return (
                     <button
                       key={item.topic}
@@ -802,17 +838,24 @@ export function TopicPracticeView({
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
                         isHighlighted
-                          ? 'bg-sky-500/15 text-white'
-                          : 'text-slate-200 hover:bg-[#151F32]'
+                          ? 'bg-sky-50 text-sky-950 dark:bg-sky-500/15 dark:text-white'
+                          : 'text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-[#151F32]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{item.topic}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium truncate">{item.topic}</span>
+                          {isMastered && (
+                            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                              ✓ Concluído
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {SHORT_DISCIPLINE_LABELS[item.area]} · {item.minYear}–{item.maxYear}
                         </div>
                       </div>
-                      <span className="font-mono text-xs tabular-nums text-sky-300 shrink-0">
+                      <span className="font-mono text-xs tabular-nums text-sky-600 dark:text-sky-300 shrink-0">
                         {item.count} {item.count === 1 ? 'questão' : 'questões'}
                       </span>
                     </button>
@@ -828,13 +871,13 @@ export function TopicPracticeView({
       {!activeTopic && !isSearching && (
         <section
           aria-label="Sugestões rápidas de assuntos que mais caem no ENEM"
-          className="rounded-2xl border border-[#1E2738] bg-[#101624] p-5 sm:p-6 space-y-4"
+          className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4"
         >
           <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               Assuntos que mais caem no ENEM
             </h2>
-            <span className="text-xs text-slate-400 tabular-nums">
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {semanticIndex
                 ? `${semanticIndex.totalQuestions} questões oficiais indexadas`
                 : 'Clique em qualquer tema para buscar questões oficiais'}
@@ -845,35 +888,50 @@ export function TopicPracticeView({
             data-testid="suggested-topics-grid"
             className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {quickSuggestions.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => void launchTopicSearch(item.label)}
-                className="group flex items-center justify-between gap-2 rounded-xl border border-[#202B3F] bg-[#131B2B] px-3.5 py-2.5 text-left transition-colors hover:border-sky-400/60 hover:bg-[#172136] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-100 group-hover:text-white truncate">
-                    {item.label}
+            {quickSuggestions.map((item) => {
+              const isMastered = masteredTopicKeys.has(makeMasteryTopicKey(item.label));
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => void launchTopicSearch(item.label)}
+                  className={`group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                    isMastered
+                      ? 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-300 hover:bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-500/8 dark:hover:border-emerald-400/60'
+                      : 'border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-sky-50/40 dark:border-[#202B3F] dark:bg-[#131B2B] dark:hover:border-sky-400/60 dark:hover:bg-[#172136]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900 group-hover:text-sky-900 dark:text-slate-100 dark:group-hover:text-white truncate">
+                      {item.label}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <span>{SHORT_DISCIPLINE_LABELS[item.discipline]}</span>
+                      {typeof item.count === 'number' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                            {item.count} {item.count === 1 ? 'questão' : 'questões'}
+                          </span>
+                        </>
+                      )}
+                      {isMastered && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            ✓ Concluído
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <span>{SHORT_DISCIPLINE_LABELS[item.discipline]}</span>
-                    {typeof item.count === 'number' && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums text-sky-400">
-                          {item.count} {item.count === 1 ? 'questão' : 'questões'}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <ArrowRight
-                  className="h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-400"
-                  aria-hidden="true"
-                />
-              </button>
-            ))}
+                  <ArrowRight
+                    className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600 dark:text-slate-500 dark:group-hover:text-sky-400"
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -884,22 +942,26 @@ export function TopicPracticeView({
           role="status"
           aria-busy="true"
           data-testid="topic-searching-indicator"
-          className="space-y-6 rounded-2xl border border-[#1E2738] bg-[#101624] p-6"
+          className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E2738] dark:bg-[#101624]"
         >
-          <div className="flex items-center gap-3 text-sm text-sky-300">
+          <div className="flex items-center gap-3 text-sm text-sky-700 dark:text-sky-300">
             <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
             <span>
-              Buscando questões oficiais de <strong className="text-white">{activeTopic}</strong> nas
-              provas do ENEM...
+              Buscando questões oficiais de{' '}
+              <strong className="text-slate-900 dark:text-white">{activeTopic}</strong> nas provas
+              do ENEM...
             </span>
           </div>
           <div className="space-y-3 animate-pulse">
-            <div className="h-4 w-3/4 rounded bg-[#182132]" />
-            <div className="h-4 w-full rounded bg-[#161F2F]" />
-            <div className="h-4 w-5/6 rounded bg-[#161F2F]" />
+            <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-[#182132]" />
+            <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+            <div className="h-4 w-5/6 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
             <div className="grid gap-2.5 pt-3">
               {[1, 2, 3, 4, 5].map((n) => (
-                <div key={n} className="h-12 rounded-xl border border-[#1E2738] bg-[#111725]" />
+                <div
+                  key={n}
+                  className="h-12 rounded-xl border border-slate-200 bg-slate-50 dark:border-[#1E2738] dark:bg-[#111725]"
+                />
               ))}
             </div>
           </div>
@@ -910,12 +972,12 @@ export function TopicPracticeView({
       {!isSearching && !isLoadingQuestion && activeTopic && totalQuestions === 0 && (
         <section
           aria-label="Nenhuma questão oficial encontrada"
-          className="rounded-2xl border border-[#1E2738] bg-[#101624] px-6 py-10 text-center space-y-3"
+          className="rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center dark:border-[#1E2738] dark:bg-[#101624] space-y-3"
         >
-          <h2 className="text-base font-semibold text-white">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Nenhuma questão oficial encontrada para “{activeTopic}”
           </h2>
-          <p className="mx-auto max-w-lg text-sm text-slate-400">
+          <p className="mx-auto max-w-lg text-sm text-slate-500 dark:text-slate-400">
             Não exibimos questões aleatórias fora do tema. Tente selecionar um assunto nas
             sugestões do autocomplete ou usar um termo mais próximo do edital do ENEM.
           </p>
@@ -923,7 +985,7 @@ export function TopicPracticeView({
             <button
               type="button"
               onClick={handleChangeTopic}
-              className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
             >
               <span>Escolher outro assunto</span>
             </button>

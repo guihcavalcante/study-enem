@@ -48,11 +48,14 @@ export interface EnemQuestion {
   origin?: QuestionOrigin;
 }
 
+export type CacheSource = 'shared-firestore' | 'local-cache' | 'ai';
+
 export interface DiagnosticFeedback {
   analise_erro: string;
   alerta_tri: string;
   resolucao_passo_a_passo: string[];
   conceito_chave: string;
+  cacheSource?: CacheSource;
 }
 
 export interface AttemptRecord {
@@ -173,6 +176,7 @@ export interface MasteryTrail {
     recallQuestions: MasteryRecallQuestion[];
     feynmanPrompt: string;
   };
+  cacheSource?: CacheSource;
 }
 
 export interface FeynmanEvaluation {

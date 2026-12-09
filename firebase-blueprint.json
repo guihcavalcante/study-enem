@@ -282,6 +282,157 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SharedLesson": {
+      "title": "SharedLesson",
+      "description": "Immutable shared cognitive mastery trail cached once per ENEM topic for collective reuse with zero extra AI spend.",
+      "type": "object",
+      "properties": {
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "stage1": {
+          "type": "object"
+        },
+        "stage2": {
+          "type": "object"
+        },
+        "stage3": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "createdByUid",
+        "topicKey",
+        "topic",
+        "discipline",
+        "tagline",
+        "stage1",
+        "stage2",
+        "stage3",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedDiagnosis": {
+      "title": "SharedDiagnosis",
+      "description": "Immutable shared surgical diagnostic cached once per official ENEM question and selected alternative ({year}-{index}-{letter}).",
+      "type": "object",
+      "properties": {
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "diagKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{1,3}-[A-E]$"
+        },
+        "year": {
+          "type": "number"
+        },
+        "questionIndex": {
+          "type": "number"
+        },
+        "selectedLetter": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "correctAlternative": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E"]
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "nivelTri": {
+          "type": "string",
+          "enum": ["Fácil", "Médio", "Difícil"]
+        },
+        "assuntoEspecifico": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "analise_erro": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "alerta_tri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "resolucao_passo_a_passo": {
+          "type": "array"
+        },
+        "conceito_chave": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "createdByUid",
+        "diagKey",
+        "year",
+        "questionIndex",
+        "selectedLetter",
+        "correctAlternative",
+        "discipline",
+        "nivelTri",
+        "assuntoEspecifico",
+        "analise_erro",
+        "alerta_tri",
+        "resolucao_passo_a_passo",
+        "conceito_chave",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -300,6 +451,14 @@
     "/users/{userId}/masteredTopics/{topicId}": {
       "schema": { "$ref": "#/entities/MasteredTopic" },
       "description": "Topics completed in the Aprender & Dominar cognitive mastery module with XP tracking."
+    },
+    "/shared_lessons/{topicKey}": {
+      "schema": { "$ref": "#/entities/SharedLesson" },
+      "description": "Global non-PII shared knowledge base of generated 4-stage ENEM mastery trails (direct get by topicKey, immutable create by verified users)."
+    },
+    "/shared_diagnoses/{diagKey}": {
+      "schema": { "$ref": "#/entities/SharedDiagnosis" },
+      "description": "Global non-PII shared knowledge base of official ENEM question diagnostics keyed by {year}-{index}-{letter} (direct get by diagKey, immutable create by verified users)."
     }
   }
 }

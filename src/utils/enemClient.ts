@@ -19,6 +19,15 @@ import {
   normalizeFeynmanEvaluation,
   normalizeMasteryTrail,
 } from './masteryEngine';
+import {
+  getSharedDiagnosisFromFirestore,
+  getSharedLessonFromFirestore,
+  makeSharedDiagnosisDocId,
+  readCachedDiagnosisLocal,
+  saveSharedDiagnosisToFirestore,
+  saveSharedLessonToFirestore,
+  writeCachedDiagnosisLocal,
+} from './sharedCache';
 import type {
   AlternativeLetter,
   ConcreteDiscipline,
@@ -46,7 +55,6 @@ export const MASTERY_MODEL_CHAIN = [
 export const DIAGNOSTIC_MODEL_CHAIN = [
   'gemini-3.1-flash-lite',
   'gemini-3.8-flash',
-  'gemini-4-hydrogen',
 ] as const;
 export const GEMINI_MODEL_CHAIN = MASTERY_MODEL_CHAIN;
 export const CUSTOM_GEMINI_KEY_STORAGE = 'enem_master_gemini_key';
@@ -565,6 +573,8 @@ Retorne estritamente em JSON com:
 }
 
 interface DiagnosePayload {
+  year?: number;
+  questionIndex?: number;
   title: string;
   discipline: string;
   context: string | null;
@@ -581,6 +591,27 @@ interface DiagnosePayload {
 export async function diagnoseAttemptWithGemini(
   payload: DiagnosePayload
 ): Promise<DiagnosticFeedback> {
+  const diagKey = makeSharedDiagnosisDocId(
+    payload.year,
+    payload.questionIndex,
+    payload.selectedLetter
+  );
+
+  // 1. Base local instantânea (Zero consumo extra de IA)
+  if (diagKey) {
+    const localHit = readCachedDiagnosisLocal(diagKey);
+    if (localHit) {
+      return localHit;
+    }
+
+    // 2. Base global compartilhada no Firestore (Zero consumo extra de IA)
+    const sharedHit = await getSharedDiagnosisFromFirestore(diagKey);
+    if (sharedHit) {
+      writeCachedDiagnosisLocal(diagKey, sharedHit);
+      return sharedHit;
+    }
+  }
+
   const externalBase = getConfiguredApiBase();
   if (externalBase) {
     const response = await fetch(resolveApiUrl('/api/gemini/diagnose', externalBase), {
@@ -598,7 +629,29 @@ export async function diagnoseAttemptWithGemini(
     if (!response.ok) {
       throw new Error(data.error || 'Erro ao gerar diagnóstico cirúrgico.');
     }
-    return data as DiagnosticFeedback;
+    const result: DiagnosticFeedback = {
+      ...(data as DiagnosticFeedback),
+      cacheSource: 'ai',
+    };
+    if (diagKey) {
+      writeCachedDiagnosisLocal(diagKey, result);
+      if (payload.year && payload.questionIndex) {
+        void saveSharedDiagnosisToFirestore(
+          diagKey,
+          {
+            year: payload.year,
+            questionIndex: payload.questionIndex,
+            selectedLetter: payload.selectedLetter,
+            correctAlternative: payload.correctAlternative,
+            discipline: normalizeDiscipline(payload.discipline),
+            nivelTri: payload.nivelTri,
+            assuntoEspecifico: payload.assuntoEspecifico,
+          },
+          result
+        );
+      }
+    }
+    return result;
   }
 
   const ai = createStaticGeminiClient();
@@ -670,7 +723,7 @@ Instruções obrigatórias (direto ao ponto, sem enrolação, português do Bras
     );
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<DiagnosticFeedback>;
-    return {
+    const result: DiagnosticFeedback = {
       analise_erro: parsed.analise_erro?.trim() || 'Análise de distrator indisponível.',
       alerta_tri: parsed.alerta_tri?.trim() || 'Mantenha a constância nas questões fáceis e médias.',
       resolucao_passo_a_passo:
@@ -679,7 +732,29 @@ Instruções obrigatórias (direto ao ponto, sem enrolação, português do Bras
           : ['Releia o comando central do enunciado e relacione diretamente ao texto-base.'],
       conceito_chave:
         parsed.conceito_chave?.trim() || 'Leia o comando antes do texto-base para filtrar distratores.',
+      cacheSource: 'ai',
     };
+
+    if (diagKey) {
+      writeCachedDiagnosisLocal(diagKey, result);
+      if (payload.year && payload.questionIndex) {
+        void saveSharedDiagnosisToFirestore(
+          diagKey,
+          {
+            year: payload.year,
+            questionIndex: payload.questionIndex,
+            selectedLetter: payload.selectedLetter,
+            correctAlternative: payload.correctAlternative,
+            discipline: normalizeDiscipline(payload.discipline),
+            nivelTri: payload.nivelTri,
+            assuntoEspecifico: payload.assuntoEspecifico,
+          },
+          result
+        );
+      }
+    }
+
+    return result;
   } catch (err) {
     throw new Error(formatGeminiError(err));
   }
@@ -1162,10 +1237,14 @@ export function readCachedMasteryLesson(
         : (entry as MasteryTrail | undefined);
 
     if (found && found.topic && found.stage1 && found.stage2 && found.stage3) {
+      const withSource: MasteryTrail = {
+        ...found,
+        cacheSource: found.cacheSource === 'shared-firestore' ? 'shared-firestore' : 'local-cache',
+      };
       if (storage === getDefaultLocalStorage()) {
-        masteryTrailMemoryCache.set(normalizedKey, found);
+        masteryTrailMemoryCache.set(normalizedKey, withSource);
       }
-      return found;
+      return withSource;
     }
   } catch {
     // Ignora storage indisponível ou corrompido
@@ -1215,9 +1294,12 @@ export function writeCachedMasteryLesson(
 }
 
 /**
- * Gera a Trilha de Domínio Cognitivo em 4 Etapas via Gemini usando o motor de raciocínio profundo
- * (`gemini-4-hydrogen` -> `gemini-3.8-flash` -> `gemini-3.1-flash-lite`) com cache inteligente
- * persistente em `localStorage` (`enem_master_ai_lessons_cache`).
+ * Gera a Trilha de Domínio Cognitivo em 4 Etapas com arquitetura sustentável
+ * ("Gere uma vez, reutilize para sempre"):
+ * 1) Verifica `localStorage` (`enem_master_ai_lessons_cache`)
+ * 2) Verifica a coleção global compartilhada `shared_lessons` no Firebase Firestore
+ * 3) Apenas se for um tema inédito (ou regeneração explícita), chama o Gemini e salva
+ *    no cache local e na base compartilhada do Firestore.
  */
 export async function generateMasteryTrailWithGemini(
   rawTopic: string,
@@ -1229,6 +1311,12 @@ export async function generateMasteryTrailWithGemini(
   if (!options?.forceRefresh) {
     const cached = readCachedMasteryLesson(topic);
     if (cached) return cached;
+
+    const shared = await getSharedLessonFromFirestore(topic);
+    if (shared) {
+      writeCachedMasteryLesson(topic, shared);
+      return shared;
+    }
   }
 
   const ai = createStaticGeminiClient();
@@ -1401,8 +1489,12 @@ Retorne estritamente o JSON seguindo o schema:
     );
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
-    const normalized = normalizeMasteryTrail(parsed, topic, disciplineHint);
+    const normalized: MasteryTrail = {
+      ...normalizeMasteryTrail(parsed, topic, disciplineHint),
+      cacheSource: 'ai',
+    };
     writeCachedMasteryLesson(topic, normalized);
+    void saveSharedLessonToFirestore(topic, normalized);
     return normalized;
   } catch (err) {
     throw new Error(formatGeminiError(err));
@@ -1411,7 +1503,7 @@ Retorne estritamente o JSON seguindo o schema:
 
 /**
  * Avalia em tempo real a explicação do aluno na Técnica de Feynman (2 linhas) via Gemini
- * usando o motor de raciocínio profundo (`gemini-4-hydrogen` -> `gemini-3.8-flash` -> `gemini-3.1-flash-lite`).
+ * priorizando o modelo ágil e econômico (`gemini-3.1-flash-lite` -> `gemini-3.8-flash`).
  */
 export async function evaluateFeynmanExplanationWithGemini(params: {
   topic: string;
@@ -1465,7 +1557,7 @@ Retorne estritamente em JSON:
           },
         },
       },
-      { models: MASTERY_MODEL_CHAIN }
+      { models: DIAGNOSTIC_MODEL_CHAIN }
     );
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;

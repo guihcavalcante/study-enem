@@ -24,6 +24,14 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSharedTopicKey(id) {
+      return id is string && id.size() >= 1 && id.size() <= 80 && id.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidSharedDiagKey(id) {
+      return id is string && id.size() >= 7 && id.size() <= 32 && id.matches('^[0-9]{4}-[0-9]{1,3}-[A-E]$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -256,6 +264,191 @@ service cloud.firestore {
         && data.masteredAt > 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedLesson(data, topicKey) {
+      return data.keys().hasAll([
+          'createdByUid',
+          'topicKey',
+          'topic',
+          'discipline',
+          'tagline',
+          'stage1',
+          'stage2',
+          'stage3',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'createdByUid',
+          'topicKey',
+          'topic',
+          'discipline',
+          'tagline',
+          'stage1',
+          'stage2',
+          'stage3',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.createdByUid)
+        && data.createdByUid == request.auth.uid
+        && isValidSharedTopicKey(data.topicKey)
+        && data.topicKey == topicKey
+        && data.topic is string
+        && data.topic.size() >= 1
+        && data.topic.size() <= 160
+        && isValidDiscipline(data.discipline)
+        && data.tagline is string
+        && data.tagline.size() >= 1
+        && data.tagline.size() <= 400
+        && data.stage1 is map
+        && data.stage1.keys().hasAll(['intuition', 'everydayAnalogy', 'mentalMapNodes', 'howEnemCharges'])
+        && data.stage1.keys().hasOnly(['intuition', 'everydayAnalogy', 'mentalMapNodes', 'howEnemCharges'])
+        && data.stage1.intuition is string
+        && data.stage1.intuition.size() >= 1
+        && data.stage1.intuition.size() <= 2500
+        && data.stage1.everydayAnalogy is map
+        && data.stage1.everydayAnalogy.title is string
+        && data.stage1.everydayAnalogy.title.size() <= 200
+        && data.stage1.everydayAnalogy.description is string
+        && data.stage1.everydayAnalogy.description.size() <= 1200
+        && data.stage1.mentalMapNodes is list
+        && data.stage1.mentalMapNodes.size() >= 1
+        && data.stage1.mentalMapNodes.size() <= 6
+        && data.stage1.mentalMapNodes[0] is map
+        && data.stage1.howEnemCharges is map
+        && data.stage1.howEnemCharges.pattern is string
+        && data.stage1.howEnemCharges.pattern.size() <= 1500
+        && data.stage1.howEnemCharges.classicTrap is string
+        && data.stage1.howEnemCharges.classicTrap.size() <= 1500
+        && data.stage2 is map
+        && data.stage2.keys().hasAll(['pillars', 'workedExample'])
+        && data.stage2.keys().hasOnly(['pillars', 'workedExample'])
+        && data.stage2.pillars is list
+        && data.stage2.pillars.size() >= 1
+        && data.stage2.pillars.size() <= 5
+        && data.stage2.pillars[0] is map
+        && data.stage2.workedExample is map
+        && data.stage2.workedExample.scenario is string
+        && data.stage2.workedExample.scenario.size() <= 2000
+        && data.stage2.workedExample.steps is list
+        && data.stage2.workedExample.steps.size() >= 1
+        && data.stage2.workedExample.steps.size() <= 8
+        && data.stage2.workedExample.steps[0] is string
+        && data.stage2.workedExample.finalAnswer is string
+        && data.stage2.workedExample.finalAnswer.size() <= 1000
+        && data.stage3 is map
+        && data.stage3.keys().hasAll(['recallQuestions', 'feynmanPrompt'])
+        && data.stage3.keys().hasOnly(['recallQuestions', 'feynmanPrompt'])
+        && data.stage3.recallQuestions is list
+        && data.stage3.recallQuestions.size() >= 1
+        && data.stage3.recallQuestions.size() <= 4
+        && data.stage3.recallQuestions[0] is map
+        && data.stage3.feynmanPrompt is string
+        && data.stage3.feynmanPrompt.size() >= 1
+        && data.stage3.feynmanPrompt.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedDiagnosis(data, diagKey) {
+      return data.keys().hasAll([
+          'createdByUid',
+          'diagKey',
+          'year',
+          'questionIndex',
+          'selectedLetter',
+          'correctAlternative',
+          'discipline',
+          'nivelTri',
+          'assuntoEspecifico',
+          'analise_erro',
+          'alerta_tri',
+          'resolucao_passo_a_passo',
+          'conceito_chave',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'createdByUid',
+          'diagKey',
+          'year',
+          'questionIndex',
+          'selectedLetter',
+          'correctAlternative',
+          'discipline',
+          'nivelTri',
+          'assuntoEspecifico',
+          'analise_erro',
+          'alerta_tri',
+          'resolucao_passo_a_passo',
+          'conceito_chave',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.createdByUid)
+        && data.createdByUid == request.auth.uid
+        && isValidSharedDiagKey(data.diagKey)
+        && data.diagKey == diagKey
+        && data.year is number
+        && data.year >= 2009
+        && data.year <= 2035
+        && data.questionIndex is number
+        && data.questionIndex >= 1
+        && data.questionIndex <= 200
+        && isValidLetter(data.selectedLetter)
+        && isValidLetter(data.correctAlternative)
+        && isValidDiscipline(data.discipline)
+        && isValidTriLevel(data.nivelTri)
+        && data.assuntoEspecifico is string
+        && data.assuntoEspecifico.size() >= 1
+        && data.assuntoEspecifico.size() <= 180
+        && data.analise_erro is string
+        && data.analise_erro.size() >= 1
+        && data.analise_erro.size() <= 4000
+        && data.alerta_tri is string
+        && data.alerta_tri.size() >= 1
+        && data.alerta_tri.size() <= 2500
+        && data.resolucao_passo_a_passo is list
+        && data.resolucao_passo_a_passo.size() >= 1
+        && data.resolucao_passo_a_passo.size() <= 10
+        && data.resolucao_passo_a_passo[0] is string
+        && data.conceito_chave is string
+        && data.conceito_chave.size() >= 1
+        && data.conceito_chave.size() <= 1200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /shared_lessons/{topicKey} (Global Non-PII Sustainable Cache) ---
+    match /shared_lessons/{topicKey} {
+      allow get: if isValidSharedTopicKey(topicKey);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidSharedTopicKey(topicKey)
+        && isValidSharedLesson(incoming(), topicKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- Collection: /shared_diagnoses/{diagKey} (Global Non-PII Sustainable Cache) ---
+    match /shared_diagnoses/{diagKey} {
+      allow get: if isValidSharedDiagKey(diagKey);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidSharedDiagKey(diagKey)
+        && isValidSharedDiagnosis(incoming(), diagKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
     }
 
     // --- Collection: /users/{userId} (PII Isolated, Owner-Only) ---

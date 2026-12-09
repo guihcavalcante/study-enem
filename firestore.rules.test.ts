@@ -30,3 +30,14 @@ test('firestore.rules enforces Anti-Update-Gap blueprints, strict timestamps, an
   assert.ok(rulesContent.includes('incoming().createdAt == existing().createdAt'));
   assert.ok(rulesContent.includes('affectedKeys().hasOnly'));
 });
+
+test('firestore.rules secures shared_lessons and shared_diagnoses with direct-get only, verified immutable creates, and strict schemas', () => {
+  assert.ok(rulesContent.includes('match /shared_lessons/{topicKey}'));
+  assert.ok(rulesContent.includes('match /shared_diagnoses/{diagKey}'));
+  assert.ok(rulesContent.includes('isValidSharedTopicKey(topicKey)'));
+  assert.ok(rulesContent.includes('isValidSharedDiagKey(diagKey)'));
+  assert.ok(rulesContent.includes('isValidSharedLesson(incoming(), topicKey)'));
+  assert.ok(rulesContent.includes('isValidSharedDiagnosis(incoming(), diagKey)'));
+  assert.ok(rulesContent.includes('allow update: if false;'));
+  assert.ok(rulesContent.includes('allow delete: if false;'));
+});

@@ -69,7 +69,7 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs dark:bg-black/70"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gemini-modal-title"
@@ -77,17 +77,20 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#222D42] bg-[#0F1522] p-5 sm:p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#1E2738] pb-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-[#222D42] dark:bg-[#0F1522]">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-[#1E2738]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 id="gemini-modal-title" className="text-base font-semibold text-white">
+              <h2
+                id="gemini-modal-title"
+                className="text-base font-semibold text-slate-900 dark:text-white"
+              >
                 Motor de Diagnóstico IA
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {status.active ? 'Gemini conectado e pronto para uso' : 'Chave da API opcional'}
               </p>
             </div>
@@ -97,39 +100,61 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
             type="button"
             onClick={onClose}
             aria-label="Fechar janela de configuração de IA"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-[#182133] hover:text-white"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#182133] dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Status Summary */}
-        <div className="mt-4 rounded-xl border border-[#1E2738] bg-[#121A2B] p-3.5 text-xs leading-relaxed text-slate-300">
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700 dark:border-[#1E2738] dark:bg-[#121A2B] dark:text-slate-300">
           {status.source === 'env' ? (
             <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
               <p>
-                <strong className="text-emerald-300">IA ativa automaticamente.</strong> Nas trilhas de
-                domínio usamos <span className="font-mono text-slate-200">gemini-4-hydrogen</span>{' '}
-                com fallback para <span className="font-mono text-slate-200">gemini-3.8-flash</span>{' '}
-                e <span className="font-mono text-slate-200">gemini-3.1-flash-lite</span>; no
-                diagnóstico de questões,{' '}
-                <span className="font-mono text-slate-200">gemini-3.1-flash-lite</span> atua como
-                motor principal de alta capacidade.
+                <strong className="text-emerald-700 dark:text-emerald-300">
+                  IA sustentável ativa automaticamente.
+                </strong>{' '}
+                Aulas e diagnósticos já gerados são reutilizados na hora pela base compartilhada
+                (zero gasto extra de IA). Para temas inéditos, usamos{' '}
+                <span className="font-mono text-slate-900 dark:text-slate-200">
+                  gemini-3.1-flash-lite
+                </span>{' '}
+                com fallback para{' '}
+                <span className="font-mono text-slate-900 dark:text-slate-200">
+                  gemini-3.8-flash
+                </span>{' '}
+                em diagnósticos e Técnica de Feynman, reservando{' '}
+                <span className="font-mono text-slate-900 dark:text-slate-200">
+                  gemini-4-hydrogen
+                </span>{' '}
+                apenas para novas trilhas completas.
               </p>
             </div>
           ) : status.source === 'custom' ? (
             <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400"
+                aria-hidden="true"
+              />
               <p>
-                <strong className="text-sky-300">Usando sua chave pessoal do Google AI Studio</strong>{' '}
-                salva apenas no <span className="font-mono text-slate-200">localStorage</span> deste
-                navegador.
+                <strong className="text-sky-700 dark:text-sky-300">
+                  Usando sua chave pessoal do Google AI Studio
+                </strong>{' '}
+                salva apenas no{' '}
+                <span className="font-mono text-slate-900 dark:text-slate-200">localStorage</span>{' '}
+                deste navegador.
               </p>
             </div>
           ) : (
             <div className="flex items-start gap-2.5">
-              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+              <KeyRound
+                className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400"
+                aria-hidden="true"
+              />
               <p>
                 Insira uma chave da API do Google AI Studio para ativar o diagnóstico cirúrgico de
                 distratores e coerência TRI diretamente no navegador.
@@ -143,7 +168,7 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
           <div>
             <label
               htmlFor="custom-gemini-key-input"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
               Chave pessoal do Google AI Studio{' '}
               <span className="text-slate-500 font-normal">(opcional)</span>
@@ -157,13 +182,13 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
                 placeholder="AIza..."
                 autoComplete="off"
                 spellCheck={false}
-                className="h-10 w-full rounded-lg border border-[#26324A] bg-[#0B0F17] pl-3 pr-10 font-mono text-xs text-white placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-[#26324A] dark:bg-[#0B0F17] dark:text-white dark:placeholder:text-slate-600 dark:focus:border-sky-400 dark:focus:bg-[#0B0F17]"
               />
               <button
                 type="button"
                 onClick={() => setShowKey((prev) => !prev)}
                 aria-label={showKey ? 'Ocultar chave' : 'Mostrar chave'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 {showKey ? (
                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -178,7 +203,7 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
           </div>
 
           {feedback && (
-            <p role="status" className="text-xs font-medium text-emerald-300">
+            <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
               {feedback}
             </p>
           )}
@@ -188,7 +213,7 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
               <button
                 type="button"
                 onClick={handleRestoreDefault}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#26324A] bg-[#121927] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-[#26324A] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{status.hasBuiltInKey ? 'Usar chave automática' : 'Remover chave'}</span>
@@ -201,7 +226,7 @@ export function GeminiKeyModal({ isOpen, onClose, onStatusChange }: GeminiKeyMod
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
             >
               <span>Salvar chave</span>
             </button>

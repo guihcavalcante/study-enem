@@ -149,18 +149,18 @@ export function AuthModal({
       aria-labelledby="auth-modal-title"
     >
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs dark:bg-black/75"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[#243047] bg-[#101624] p-5 sm:p-6 shadow-2xl">
+      <div className="relative z-10 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-[#243047] dark:bg-[#101624]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="auth-modal-title" className="text-lg font-bold text-white">
+            <h2 id="auth-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
               Salvar progresso na nuvem
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
               Continue estudando no Modo Convidado ou entre para sincronizar entre dispositivos.
             </p>
           </div>
@@ -168,15 +168,15 @@ export function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela de login"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#232E42] text-slate-400 transition-colors hover:border-slate-500 hover:text-white"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-[#232E42] dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {hasLocalData && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/8 px-3.5 py-2.5 text-xs text-sky-200">
-            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/8 dark:text-sky-200">
+            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <span>
               Seu progresso local ({localAttemptsCount}{' '}
               {localAttemptsCount === 1 ? 'questão' : 'questões'} e {localErrorsCount}{' '}
@@ -187,12 +187,17 @@ export function AuthModal({
         )}
 
         {verificationSent ? (
-          <div className="mt-5 space-y-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
-            <div className="flex items-start gap-2.5 text-sm text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <div className="mt-5 space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-500/35 dark:bg-emerald-500/10">
+            <div className="flex items-start gap-2.5 text-sm text-emerald-900 dark:text-emerald-200">
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
               <div>
-                <p className="font-semibold text-white">Conta criada com sucesso</p>
-                <p className="mt-1 text-xs leading-relaxed text-emerald-100/90">
+                <p className="font-semibold text-emerald-950 dark:text-white">
+                  Conta criada com sucesso
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-emerald-800 dark:text-emerald-100/90">
                   Enviamos um link de confirmação para <strong>{email.trim()}</strong>. Confirme seu
                   e-mail para liberar a sincronização na nuvem com segurança.
                 </p>
@@ -201,7 +206,7 @@ export function AuthModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
+              className="w-full rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
             >
               Voltar para as questões
             </button>
@@ -214,10 +219,10 @@ export function AuthModal({
                 type="button"
                 disabled={isBusy}
                 onClick={() => void handleGoogleSignIn()}
-                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#2C3A54] bg-[#161F31] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:border-sky-400/60 hover:bg-[#1B263B] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-sky-400 hover:bg-slate-100 disabled:opacity-50 dark:border-[#2C3A54] dark:bg-[#161F31] dark:text-white dark:hover:border-sky-400/60 dark:hover:bg-[#1B263B]"
               >
                 {isBusy ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-sky-400" aria-hidden="true" />
+                  <Loader2 className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 ) : (
                   <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                     <path
@@ -231,14 +236,14 @@ export function AuthModal({
             </div>
 
             <div className="my-5 flex items-center gap-3 text-xs text-slate-500">
-              <div className="h-px flex-1 bg-[#1E2738]" />
+              <div className="h-px flex-1 bg-slate-200 dark:bg-[#1E2738]" />
               <span>ou use e-mail e senha</span>
-              <div className="h-px flex-1 bg-[#1E2738]" />
+              <div className="h-px flex-1 bg-slate-200 dark:bg-[#1E2738]" />
             </div>
 
             {/* Tabs: Entrar / Criar Conta */}
             <div
-              className="grid grid-cols-2 gap-1 rounded-lg bg-[#0B0F17] p-1 border border-[#1D2638]"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 border border-slate-200 dark:bg-[#0B0F17] dark:border-[#1D2638]"
               role="tablist"
               aria-label="Modo de autenticação por e-mail"
             >
@@ -252,8 +257,8 @@ export function AuthModal({
                 }}
                 className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                   tab === 'login'
-                    ? 'bg-[#172133] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#172133] dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 Entrar
@@ -268,8 +273,8 @@ export function AuthModal({
                 }}
                 className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                   tab === 'signup'
-                    ? 'bg-[#172133] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#172133] dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 Criar conta
@@ -279,7 +284,10 @@ export function AuthModal({
             <form onSubmit={(e) => void handleEmailSubmit(e)} className="mt-4 space-y-3.5">
               {tab === 'signup' && (
                 <div>
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-slate-300 mb-1">
+                  <label
+                    htmlFor="auth-name"
+                    className="block text-xs font-medium text-slate-700 mb-1 dark:text-slate-300"
+                  >
                     Nome
                   </label>
                   <input
@@ -289,18 +297,21 @@ export function AuthModal({
                     onChange={(e) => setName(e.target.value)}
                     maxLength={120}
                     placeholder="Seu nome"
-                    className="w-full rounded-lg border border-[#243047] bg-[#0B0F17] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-[#243047] dark:bg-[#0B0F17] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-[#0B0F17]"
                   />
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-medium text-slate-700 mb-1 dark:text-slate-300"
+                >
                   E-mail
                 </label>
                 <div className="relative">
                   <Mail
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
                     aria-hidden="true"
                   />
                   <input
@@ -310,7 +321,7 @@ export function AuthModal({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="voce@exemplo.com"
-                    className="w-full rounded-lg border border-[#243047] bg-[#0B0F17] py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-[#243047] dark:bg-[#0B0F17] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-[#0B0F17]"
                   />
                 </div>
               </div>
@@ -318,7 +329,7 @@ export function AuthModal({
               <div>
                 <label
                   htmlFor="auth-password"
-                  className="block text-xs font-medium text-slate-300 mb-1"
+                  className="block text-xs font-medium text-slate-700 mb-1 dark:text-slate-300"
                 >
                   Senha
                 </label>
@@ -331,13 +342,13 @@ export function AuthModal({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
-                    className="w-full rounded-lg border border-[#243047] bg-[#0B0F17] py-2 pl-3 pr-10 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-[#243047] dark:bg-[#0B0F17] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-[#0B0F17]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -351,9 +362,12 @@ export function AuthModal({
               {errorMsg && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                  className="flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
                 >
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                  <AlertCircle
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400"
+                    aria-hidden="true"
+                  />
                   <span>{errorMsg}</span>
                 </div>
               )}
@@ -361,7 +375,7 @@ export function AuthModal({
               <button
                 type="submit"
                 disabled={isBusy}
-                className="w-full rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50"
+                className="w-full rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
               >
                 {tab === 'login' ? 'Entrar e sincronizar' : 'Criar conta e sincronizar'}
               </button>

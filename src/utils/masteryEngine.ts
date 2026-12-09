@@ -7,6 +7,7 @@ import type {
   MasteryRecallQuestion,
   MasteryTrail,
   RecallLetter,
+  SemanticIndexItem,
 } from '../types/enem';
 import { normalizeDiscipline } from './enemNormalizer';
 import { inferDisciplineFromTopic, normalizeText } from './topicEngine';
@@ -353,3 +354,62 @@ export function normalizeFeynmanEvaluation(raw: unknown): FeynmanEvaluation {
       'Primeiro identifico a relação principal do tema no enunciado e depois aplico o critério central eliminando distratores.',
   };
 }
+
+const PT_MONTHS_SHORT = [
+  'jan.',
+  'fev.',
+  'mar.',
+  'abr.',
+  'mai.',
+  'jun.',
+  'jul.',
+  'ago.',
+  'set.',
+  'out.',
+  'nov.',
+  'dez.',
+];
+
+/**
+ * Formata a data de conclusão de um assunto dominado para exibição limpa no Histórico de Domínio.
+ */
+export function formatMasteryDate(timestamp: number, now = Date.now()): string {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return 'Concluído';
+
+  const target = new Date(timestamp);
+  const current = new Date(now);
+  if (Number.isNaN(target.getTime())) return 'Concluído';
+
+  const startOfDay = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(current) - startOfDay(target)) / 86_400_000);
+
+  if (diffDays === 0) return 'Hoje';
+  if (diffDays === 1) return 'Ontem';
+
+  const day = String(target.getDate()).padStart(2, '0');
+  const month = PT_MONTHS_SHORT[target.getMonth()] ?? '';
+  const year = target.getFullYear();
+  return `${day} ${month} ${year}`;
+}
+
+const ADVANCED_TRI_RANK: Record<SemanticIndexItem['nivel_tri'], number> = {
+  Difícil: 0,
+  Médio: 1,
+  Fácil: 2,
+};
+
+/**
+ * Prioriza questões de nível Difícil e Médio para o modo "Aprofundar no Tema",
+ * mantendo a ordem relativa dentro de cada faixa de dificuldade.
+ */
+export function prioritizeAdvancedSemanticItems(
+  items: readonly SemanticIndexItem[]
+): SemanticIndexItem[] {
+  return [...items].sort((a, b) => {
+    const rankDiff = (ADVANCED_TRI_RANK[a.nivel_tri] ?? 1) - (ADVANCED_TRI_RANK[b.nivel_tri] ?? 1);
+    if (rankDiff !== 0) return rankDiff;
+    return b.year - a.year;
+  });
+}
+

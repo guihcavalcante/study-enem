@@ -15,8 +15,20 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('enem_master_ai_theme_v1');
+          var isLight = saved === 'light';
+          document.documentElement.classList.toggle('dark', !isLight);
+          document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#0B0F17] text-[#E6ECF5] antialiased selection:bg-sky-500/30 selection:text-sky-100">
+  <body class="bg-slate-50 text-slate-900 dark:bg-[#0B0F17] dark:text-[#E6ECF5] antialiased selection:bg-sky-500/25 selection:text-sky-950 dark:selection:bg-sky-500/30 dark:selection:text-sky-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

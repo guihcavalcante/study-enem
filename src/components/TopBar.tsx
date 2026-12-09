@@ -1,22 +1,21 @@
 import {
-  Brain,
   Cloud,
   Loader2,
   LogOut,
-  SlidersHorizontal,
+  Menu,
+  Moon,
   Sparkles,
-  Target,
+  Sun,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { ActiveView, PracticeView } from '../types/enem';
+import type { ActiveView } from '../types/enem';
+import type { ThemeMode } from '../utils/theme';
 
 interface TopBarProps {
   activeView: ActiveView;
-  lastPracticeView: PracticeView;
-  onChangeView: (view: ActiveView) => void;
-  savedErrorsCount: number;
-  masteredCount: number;
   onOpenMobileSidebar: () => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   user: User | null;
   isSyncingCloud: boolean;
   onOpenAuthModal: () => void;
@@ -25,13 +24,18 @@ interface TopBarProps {
   onOpenAiModal: () => void;
 }
 
+const SECTION_PATH_MAP: Record<ActiveView, { group: string; title: string }> = {
+  learn: { group: 'Estudar', title: 'Trilhas de Domínio' },
+  topic: { group: 'Praticar', title: 'Treino por Assunto' },
+  exam: { group: 'Praticar', title: 'Modo Simulado' },
+  notebook: { group: 'Praticar', title: 'Caderno de Erros' },
+};
+
 export function TopBar({
   activeView,
-  lastPracticeView,
-  onChangeView,
-  savedErrorsCount,
-  masteredCount,
   onOpenMobileSidebar,
+  theme,
+  onToggleTheme,
   user,
   isSyncingCloud,
   onOpenAuthModal,
@@ -44,102 +48,61 @@ export function TopBar({
     user?.email?.split('@')[0] ||
     'Conta';
 
-  const isLearnActive = activeView === 'learn';
-  const isPracticeActive = !isLearnActive;
-
-  const practiceSubItems: Array<{
-    id: PracticeView;
-    label: string;
-    mobileLabel: string;
-    count?: number;
-  }> = [
-    { id: 'topic', label: 'Treino por Assunto', mobileLabel: 'Assuntos' },
-    { id: 'exam', label: 'Modo Simulado', mobileLabel: 'Simulado' },
-    {
-      id: 'notebook',
-      label: 'Caderno de Erros',
-      mobileLabel: 'Caderno',
-      count: savedErrorsCount,
-    },
-  ];
+  const section = SECTION_PATH_MAP[activeView];
+  const isDark = theme === 'dark';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#1E2738] bg-[#0B0F17]/95 backdrop-blur-sm">
-      <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4 lg:gap-6 lg:px-6">
-        {/* Zone 1: Single-element brand wordmark */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+    <header className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/95 backdrop-blur-sm dark:border-[#1E2738] dark:bg-[#0B0F17]/95">
+      <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-5 lg:px-8">
+        {/* Left: Mobile drawer trigger + Minimalist Breadcrumb / Current Section Title */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            aria-label="Abrir painel lateral e filtros"
-            className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-[#232E42] bg-[#121826] text-slate-300 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 lg:hidden"
+            data-testid="mobile-menu-btn"
+            aria-label="Abrir menu de navegação"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-[#232E42] dark:bg-[#121826] dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white lg:hidden"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+            <Menu className="h-4 w-4" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onChangeView('topic')}
-            className="font-display text-sm sm:text-base font-bold tracking-tight text-[#F1F5FB] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 rounded"
+          <div
+            data-testid="topbar-section-path"
+            className="flex items-center gap-2 min-w-0 text-sm whitespace-nowrap"
           >
-            ENEM Master AI
-          </button>
+            <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
+              {section.group}
+            </span>
+            <span
+              className="hidden sm:inline text-slate-300 dark:text-slate-600"
+              aria-hidden="true"
+            >
+              /
+            </span>
+            <span className="font-display font-semibold tracking-tight text-slate-900 dark:text-[#F1F5FB] truncate">
+              {section.title}
+            </span>
+          </div>
         </div>
 
-        {/* Zone 2 (Desktop & Tablet >= md): 2 Primary Navigation Tabs */}
-        <nav
-          aria-label="Navegação principal"
-          className="hidden md:flex items-center gap-7 text-sm font-medium shrink-0"
-        >
-          <button
-            type="button"
-            data-testid="nav-tab-learn"
-            onClick={() => onChangeView('learn')}
-            aria-current={isLearnActive ? 'page' : undefined}
-            className={`relative inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded ${
-              isLearnActive
-                ? 'text-white after:absolute after:inset-x-0 after:-bottom-[17px] after:h-0.5 after:bg-sky-400'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            <Brain
-              className={`h-4 w-4 shrink-0 ${isLearnActive ? 'text-sky-400' : 'text-slate-400'}`}
-              aria-hidden="true"
-            />
-            <span>Aprender &amp; Dominar</span>
-            {masteredCount > 0 && (
-              <span className="font-mono text-xs tabular-nums text-emerald-400">
-                ({masteredCount})
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="nav-tab-practice"
-            onClick={() => onChangeView(isPracticeActive ? activeView : lastPracticeView)}
-            aria-current={isPracticeActive ? 'page' : undefined}
-            className={`relative inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded ${
-              isPracticeActive
-                ? 'text-white after:absolute after:inset-x-0 after:-bottom-[17px] after:h-0.5 after:bg-sky-400'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            <Target
-              className={`h-4 w-4 shrink-0 ${isPracticeActive ? 'text-sky-400' : 'text-slate-400'}`}
-              aria-hidden="true"
-            />
-            <span>Praticar &amp; Simulados</span>
-            {savedErrorsCount > 0 && (
-              <span className="font-mono text-xs tabular-nums text-sky-400">
-                ({savedErrorsCount})
-              </span>
-            )}
-          </button>
-        </nav>
-
-        {/* Zone 3: Discreet AI Indicator + Cloud Auth / Sync Control */}
+        {/* Right: Theme Toggle + IA Ativa + Cloud Auth */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            data-testid="theme-toggle"
+            title={isDark ? 'Alternar para Tema Claro' : 'Alternar para Tema Escuro'}
+            aria-label={isDark ? 'Alternar para Tema Claro' : 'Alternar para Tema Escuro'}
+            aria-pressed={!isDark}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white shrink-0"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 text-slate-700" aria-hidden="true" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onOpenAiModal}
@@ -154,23 +117,23 @@ export function TopBar({
                 ? 'IA Ativa — abrir configurações opcionais da chave API'
                 : 'Configurar chave da API do Gemini'
             }
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
               isAiActive
-                ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-200 hover:border-emerald-400/55 hover:text-white'
-                : 'border-[#253147] bg-[#121927] text-slate-300 hover:border-sky-400/55 hover:text-white'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100/70 dark:border-emerald-500/30 dark:bg-emerald-500/8 dark:text-emerald-200 dark:hover:border-emerald-400/55 dark:hover:text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-sky-400/55 dark:hover:text-white'
             }`}
           >
             {isAiActive ? (
               <>
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
                   aria-hidden="true"
                 />
                 <span>IA Ativa</span>
               </>
             ) : (
               <>
-                <Sparkles className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
                 <span className="sm:hidden">IA</span>
                 <span className="hidden sm:inline">Chave IA</span>
               </>
@@ -180,13 +143,19 @@ export function TopBar({
           {user ? (
             <div className="flex items-center gap-2">
               <span
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-300 max-w-[140px] truncate"
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 max-w-[140px] truncate"
                 title={user.email ?? firstName}
               >
                 {isSyncingCloud ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400 shrink-0" aria-hidden="true" />
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400 shrink-0"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Cloud className="h-3.5 w-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <Cloud
+                    className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="truncate">{isSyncingCloud ? 'Sincronizando...' : firstName}</span>
               </span>
@@ -194,7 +163,7 @@ export function TopBar({
                 type="button"
                 onClick={onSignOut}
                 aria-label="Sair da conta na nuvem"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Sair</span>
@@ -205,84 +174,16 @@ export function TopBar({
               type="button"
               onClick={onOpenAuthModal}
               aria-label="Entrar / Salvar Progresso na Nuvem"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253147] bg-[#121927] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-sky-400/60 hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:text-white"
             >
-              <Cloud className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+              <Cloud className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
               <span className="sm:hidden">Entrar</span>
-              <span className="hidden sm:inline xl:hidden">Entrar na Nuvem</span>
-              <span className="hidden xl:inline">Entrar / Salvar Progresso</span>
+              <span className="hidden sm:inline lg:hidden">Entrar na Nuvem</span>
+              <span className="hidden lg:inline">Entrar / Salvar Progresso</span>
             </button>
           )}
         </div>
       </div>
-
-      {/* Mobile Primary 2-Tab Bar (< md, keeps 360px phones 100% overflow-free) */}
-      <nav
-        aria-label="Navegação principal mobile"
-        className="grid grid-cols-2 border-t border-[#182133] bg-[#0B0F17] md:hidden"
-      >
-        <button
-          type="button"
-          onClick={() => onChangeView('learn')}
-          aria-current={isLearnActive ? 'page' : undefined}
-          className={`relative flex h-10 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap ${
-            isLearnActive
-              ? 'text-white after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-sky-400'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Aprender &amp; Dominar</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeView(isPracticeActive ? activeView : lastPracticeView)}
-          aria-current={isPracticeActive ? 'page' : undefined}
-          className={`relative flex h-10 items-center justify-center gap-1.5 px-2 text-xs font-medium transition-colors whitespace-nowrap ${
-            isPracticeActive
-              ? 'text-white after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-sky-400'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Praticar &amp; Simulados</span>
-        </button>
-      </nav>
-
-      {/* Compact Sub-navigation for Praticar & Simulados on < lg (where Sidebar is collapsed) */}
-      {isPracticeActive && (
-        <nav
-          aria-label="Modos de Praticar e Simulados"
-          className="grid grid-cols-3 border-t border-[#161F30] bg-[#0D131F] lg:hidden"
-        >
-          {practiceSubItems.map((item) => {
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onChangeView(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex h-9 items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-sky-500/10 text-sky-200'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <span className="sm:hidden">{item.mobileLabel}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-                {typeof item.count === 'number' && (
-                  <span className="font-mono text-[11px] tabular-nums text-sky-400">
-                    ({item.count})
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      )}
     </header>
   );
 }
-

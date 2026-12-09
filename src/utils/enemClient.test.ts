@@ -88,10 +88,10 @@ test('MASTERY_MODEL_CHAIN falls back in order: gemini-4-hydrogen -> gemini-3.8-f
   assert.deepEqual(triedModels, [...MASTERY_MODEL_CHAIN]);
 });
 
-test('DIAGNOSTIC_MODEL_CHAIN uses gemini-3.1-flash-lite first with fallback to gemini-3.8-flash and gemini-4-hydrogen', async () => {
+test('DIAGNOSTIC_MODEL_CHAIN prioritizes low-footprint gemini-3.1-flash-lite with fallback to gemini-3.8-flash', async () => {
   assert.deepEqual(
     [...DIAGNOSTIC_MODEL_CHAIN],
-    ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen']
+    ['gemini-3.1-flash-lite', 'gemini-3.8-flash']
   );
 
   const triedModels: string[] = [];
@@ -101,9 +101,6 @@ test('DIAGNOSTIC_MODEL_CHAIN uses gemini-3.1-flash-lite first with fallback to g
         triedModels.push(req.model);
         if (req.model === 'gemini-3.1-flash-lite') {
           throw new Error('429 RESOURCE_EXHAUSTED');
-        }
-        if (req.model === 'gemini-3.8-flash') {
-          throw new Error('503 UNAVAILABLE');
         }
         return { text: '{"diagnostico":true}' };
       },
