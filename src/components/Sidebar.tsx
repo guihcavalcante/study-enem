@@ -1,9 +1,11 @@
 import {
   BookMarked,
   Brain,
+  CalendarDays,
   Clock,
   Crosshair,
   Flame,
+  Map,
   RotateCcw,
   Target,
   TrendingUp,
@@ -23,6 +25,8 @@ interface SidebarProps {
   savedErrorsCount: number;
   masteredCount: number;
   masteredXp: number;
+  syllabusPercent: number;
+  daysUntilEnem: number;
   exams: EnemExamSummary[];
   selectedYear: number;
   onSelectYear: (year: number) => void;
@@ -62,6 +66,8 @@ export function Sidebar({
   savedErrorsCount,
   masteredCount,
   masteredXp,
+  syllabusPercent,
+  daysUntilEnem,
   exams,
   selectedYear,
   onSelectYear,
@@ -81,6 +87,38 @@ export function Sidebar({
 }: SidebarProps) {
   const hasActiveFilters =
     selectedDiscipline !== 'all' || selectedTriLevel !== 'all' || sniperMode;
+
+  const planningNav: Array<{
+    id: ActiveView;
+    label: string;
+    subtitle: string;
+    icon: typeof Map;
+    rightMetric: string;
+    metricClassName: string;
+    testId: string;
+  }> = [
+    {
+      id: 'syllabus',
+      label: 'Edital & Incidência',
+      subtitle: 'Mapa completo 80/20',
+      icon: Map,
+      rightMetric: `${syllabusPercent}%`,
+      metricClassName:
+        syllabusPercent > 0
+          ? 'text-emerald-600 dark:text-emerald-400'
+          : 'text-slate-400 dark:text-slate-500',
+      testId: 'sidebar-nav-syllabus',
+    },
+    {
+      id: 'schedule',
+      label: 'Rotina & Cronograma',
+      subtitle: 'Missões e metas',
+      icon: CalendarDays,
+      rightMetric: `${daysUntilEnem}d`,
+      metricClassName: 'text-sky-600 dark:text-sky-400',
+      testId: 'sidebar-nav-schedule',
+    },
+  ];
 
   const practiceNav: Array<{
     id: ActiveView;
@@ -141,14 +179,66 @@ export function Sidebar({
 
       {/* Scrollable Navigation + Compact Performance + Exam Filters */}
       <div className="flex flex-1 flex-col overflow-y-auto px-4 py-5">
-        {/* Single Unified Navigation Hub: ESTUDAR + PRATICAR */}
+        {/* Single Unified Navigation Hub: PLANEJAMENTO + ESTUDAR + PRATICAR */}
         <nav
           aria-label="Navegação principal"
-          className="space-y-5 border-b border-slate-200 pb-5 dark:border-[#1E2738]"
+          className="space-y-4 border-b border-slate-200 pb-4 dark:border-[#1E2738]"
         >
-          {/* Bloco 1: ESTUDAR */}
-          <div>
-            <h2 className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-500 dark:text-slate-400 uppercase mb-2">
+          {/* Bloco 1: PLANEJAMENTO */}
+          <div data-testid="sidebar-group-planning">
+            <h2 className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-500 dark:text-slate-400 uppercase mb-1.5">
+              Planejamento
+            </h2>
+            <div className="space-y-1">
+              {planningNav.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={item.testId}
+                    onClick={() => {
+                      onChangeView(item.id);
+                      onCloseMobile();
+                    }}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                      isActive
+                        ? 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-white'
+                        : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#141C2B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        isActive
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-slate-400 dark:text-slate-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold truncate">{item.label}</span>
+                        <span
+                          className={`font-mono text-[11px] font-medium tabular-nums shrink-0 ${item.metricClassName}`}
+                        >
+                          {item.rightMetric}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {item.subtitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bloco 2: ESTUDAR */}
+          <div data-testid="sidebar-group-study">
+            <h2 className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-500 dark:text-slate-400 uppercase mb-1.5">
               Estudar
             </h2>
             <button
@@ -159,7 +249,7 @@ export function Sidebar({
                 onCloseMobile();
               }}
               aria-current={activeView === 'learn' ? 'page' : undefined}
-              className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+              className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                 activeView === 'learn'
                   ? 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-white'
                   : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#141C2B] dark:hover:text-white'
@@ -191,9 +281,9 @@ export function Sidebar({
             </button>
           </div>
 
-          {/* Bloco 2: PRATICAR */}
-          <div>
-            <h2 className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-500 dark:text-slate-400 uppercase mb-2">
+          {/* Bloco 3: PRATICAR */}
+          <div data-testid="sidebar-group-practice">
+            <h2 className="px-2.5 text-[11px] font-semibold tracking-wider text-slate-500 dark:text-slate-400 uppercase mb-1.5">
               Praticar
             </h2>
             <div className="space-y-1">
@@ -210,7 +300,7 @@ export function Sidebar({
                       onCloseMobile();
                     }}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                       isActive
                         ? 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-white'
                         : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#141C2B] dark:hover:text-white'
@@ -454,11 +544,15 @@ export function Sidebar({
         ) : (
           <section className="pt-5 flex-1 px-1">
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {activeView === 'learn'
-                ? 'Conclua as 4 etapas de cada assunto para registrar no seu Histórico de Domínio e saltar para questões oficiais.'
-                : activeView === 'topic'
-                  ? 'Treine questões oficiais filtradas por tema com diagnóstico cirúrgico imediato a cada resposta.'
-                  : 'Refaça as questões salvas no Caderno de Erros para consolidar os conceitos e neutralizar distratores.'}
+              {activeView === 'syllabus'
+                ? 'Acompanhe todos os conteúdos do ENEM, priorize os temas 80/20 de alta incidência e salte direto para a teoria ou questões oficiais.'
+                : activeView === 'schedule'
+                  ? 'Ajuste seu curso alvo no SISU e sua disponibilidade real para receber missões diárias leves sem sobrecarga.'
+                  : activeView === 'learn'
+                    ? 'Conclua as 4 etapas de cada assunto para registrar no seu Histórico de Domínio e saltar para questões oficiais.'
+                    : activeView === 'topic'
+                      ? 'Treine questões oficiais filtradas por tema com diagnóstico cirúrgico imediato a cada resposta.'
+                      : 'Refaça as questões salvas no Caderno de Erros para consolidar os conceitos e neutralizar distratores.'}
             </p>
           </section>
         )}

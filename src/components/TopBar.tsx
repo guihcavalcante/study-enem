@@ -25,6 +25,8 @@ interface TopBarProps {
 }
 
 const SECTION_PATH_MAP: Record<ActiveView, { group: string; title: string }> = {
+  syllabus: { group: 'Planejamento', title: 'Edital & Mapa de Incidência' },
+  schedule: { group: 'Planejamento', title: 'Rotina & Cronograma' },
   learn: { group: 'Estudar', title: 'Trilhas de Domínio' },
   topic: { group: 'Praticar', title: 'Treino por Assunto' },
   exam: { group: 'Praticar', title: 'Modo Simulado' },

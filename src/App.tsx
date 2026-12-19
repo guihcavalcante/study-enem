@@ -16,6 +16,8 @@ import { GeminiKeyModal } from './components/GeminiKeyModal';
 import { WelcomeGate } from './components/WelcomeGate';
 import { TopicPracticeView } from './components/TopicPracticeView';
 import { LearnMasterView } from './components/LearnMasterView';
+import { SyllabusView } from './components/SyllabusView';
+import { ScheduleView } from './components/ScheduleView';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
 import {
@@ -26,16 +28,32 @@ import {
 } from './utils/triEngine';
 import { calculateTotalMasteryXp } from './utils/masteryEngine';
 import {
+  calculateSyllabusProgress,
+  countSyllabusTopicsInIndex,
+  findMatchingSyllabusTopicIds,
+  resolveCompletedSyllabusIds,
+} from './utils/syllabusEngine';
+import {
+  calculateEnemCountdown,
+  createDefaultScheduleConfig,
+} from './utils/scheduleEngine';
+import {
   loadAttempts,
   loadCachedClassifications,
   loadMasteredTopics,
   loadSavedErrors,
+  loadScheduleConfig,
   loadSessionAccessMode,
+  loadSyllabusCheckedIds,
+  loadSyllabusDismissedIds,
   saveAttemptsToStorage,
   saveCachedClassifications,
   saveErrorsToStorage,
   saveMasteredTopicsToStorage,
+  saveScheduleConfig,
   saveSessionAccessMode,
+  saveSyllabusCheckedIds,
+  saveSyllabusDismissedIds,
   type AccessMode,
 } from './utils/storage';
 import {
@@ -44,6 +62,7 @@ import {
   fetchExamQuestions,
   fetchExamsList,
   getGeminiStatus,
+  loadSemanticIndex,
   type GeminiClientStatus,
 } from './utils/enemClient';
 import {
@@ -66,6 +85,7 @@ import type {
   ActiveView,
   AlternativeLetter,
   AttemptRecord,
+  ConcreteDiscipline,
   DiagnosticFeedback,
   DisciplineId,
   EnemExamSummary,
@@ -73,6 +93,7 @@ import type {
   MasteredTopicEntry,
   QuestionClassification,
   SavedErrorEntry,
+  ScheduleConfig,
   TriLevelFilter,
 } from './types/enem';
 
@@ -103,6 +124,11 @@ export default function App() {
     topic: string;
     nonce: number;
     preferAdvanced?: boolean;
+  } | null>(null);
+  const [externalLearnRequest, setExternalLearnRequest] = useState<{
+    topic: string;
+    discipline?: ConcreteDiscipline;
+    nonce: number;
   } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -158,12 +184,23 @@ export default function App() {
   const [isDiagnosing, setIsDiagnosing] = useState<boolean>(false);
   const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
 
-  // Persistent student performance, Caderno de Erros & Assuntos Dominados
+  // Persistent student performance, Caderno de Erros, Assuntos Dominados & Planejamento
   const [attempts, setAttempts] = useState<AttemptRecord[]>(() => loadAttempts());
   const [savedErrors, setSavedErrors] = useState<SavedErrorEntry[]>(() => loadSavedErrors());
   const [masteredTopics, setMasteredTopics] = useState<MasteredTopicEntry[]>(() =>
     loadMasteredTopics()
   );
+  const [syllabusCheckedIds, setSyllabusCheckedIds] = useState<string[]>(() =>
+    loadSyllabusCheckedIds()
+  );
+  const [syllabusDismissedIds, setSyllabusDismissedIds] = useState<string[]>(() =>
+    loadSyllabusDismissedIds()
+  );
+  const [scheduleConfig, setScheduleConfig] = useState<ScheduleConfig>(() =>
+    loadScheduleConfig(createDefaultScheduleConfig())
+  );
+  const [indexQuestionCounts, setIndexQuestionCounts] = useState<Record<string, number>>({});
+  const [isSyllabusIndexLoaded, setIsSyllabusIndexLoaded] = useState<boolean>(false);
 
   // Refs for clean async sync & deduplication
   const classifyingIdsRef = useRef<Set<string>>(new Set());
@@ -275,6 +312,26 @@ export default function App() {
       })
       .catch(() => {
         // Keeps DEFAULT_EXAMS
+      });
+    return () => {
+      active = false;
+    };
+  }, [accessMode, user]);
+
+  // Carrega o índice semântico oficial (enem-index.json) uma única vez para contagem real no Edital
+  useEffect(() => {
+    if (!accessMode && !user) return;
+    let active = true;
+    loadSemanticIndex()
+      .then((doc) => {
+        if (!active) return;
+        if (doc && doc.items.length > 0) {
+          setIndexQuestionCounts(countSyllabusTopicsInIndex(doc.items));
+        }
+        setIsSyllabusIndexLoaded(true);
+      })
+      .catch(() => {
+        if (active) setIsSyllabusIndexLoaded(true);
       });
     return () => {
       active = false;
@@ -740,6 +797,18 @@ export default function App() {
       return merged;
     });
 
+    // Sincroniza automaticamente com o Edital removendo eventual desmarcação prévia
+    const matchedIds = findMatchingSyllabusTopicIds(entry.topic);
+    if (matchedIds.length > 0) {
+      setSyllabusDismissedIds((prev) => {
+        const next = prev.filter((id) => !matchedIds.includes(id));
+        if (next.length !== prev.length) {
+          saveSyllabusDismissedIds(next);
+        }
+        return next;
+      });
+    }
+
     const activeCloudUser = cloudUserRef.current;
     if (activeCloudUser?.emailVerified) {
       void upsertMasteredTopicToCloud(activeCloudUser.uid, entry).catch(() => {
@@ -749,6 +818,89 @@ export default function App() {
       });
     }
   }, []);
+
+  const completedSyllabusIds = useMemo(
+    () =>
+      resolveCompletedSyllabusIds(syllabusCheckedIds, masteredTopics, syllabusDismissedIds),
+    [syllabusCheckedIds, masteredTopics, syllabusDismissedIds]
+  );
+
+  const syllabusProgress = useMemo(
+    () => calculateSyllabusProgress(completedSyllabusIds),
+    [completedSyllabusIds]
+  );
+
+  const enemCountdown = useMemo(
+    () => calculateEnemCountdown(scheduleConfig.examDateIso),
+    [scheduleConfig.examDateIso]
+  );
+
+  const handleToggleSyllabusTopic = useCallback(
+    (topicId: string) => {
+      const isCurrentlyCompleted = completedSyllabusIds.has(topicId);
+
+      if (isCurrentlyCompleted) {
+        setSyllabusCheckedIds((prev) => {
+          const next = prev.filter((id) => id !== topicId);
+          saveSyllabusCheckedIds(next);
+          return next;
+        });
+
+        const matchedByTrail = masteredTopics.some((entry) =>
+          findMatchingSyllabusTopicIds(entry.topic).includes(topicId)
+        );
+        if (matchedByTrail) {
+          setSyllabusDismissedIds((prev) => {
+            if (prev.includes(topicId)) return prev;
+            const next = [...prev, topicId];
+            saveSyllabusDismissedIds(next);
+            return next;
+          });
+        }
+      } else {
+        setSyllabusCheckedIds((prev) => {
+          if (prev.includes(topicId)) return prev;
+          const next = [...prev, topicId];
+          saveSyllabusCheckedIds(next);
+          return next;
+        });
+
+        setSyllabusDismissedIds((prev) => {
+          if (!prev.includes(topicId)) return prev;
+          const next = prev.filter((id) => id !== topicId);
+          saveSyllabusDismissedIds(next);
+          return next;
+        });
+      }
+    },
+    [completedSyllabusIds, masteredTopics]
+  );
+
+  const handleUpdateScheduleConfig = useCallback(
+    (updater: (prev: ScheduleConfig) => ScheduleConfig) => {
+      setScheduleConfig((prev) => {
+        const next = updater(prev);
+        saveScheduleConfig(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleOpenTopicTheory = useCallback(
+    (topic: string, area?: ConcreteDiscipline) => {
+      const cleaned = topic.trim();
+      if (!cleaned) return;
+      setExternalLearnRequest({
+        topic: cleaned,
+        discipline: area,
+        nonce: Date.now(),
+      });
+      setActiveView('learn');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
+  );
 
   const handlePracticeOfficialTopic = useCallback(
     (topic: string, options?: { preferAdvanced?: boolean }) => {
@@ -870,6 +1022,8 @@ export default function App() {
         savedErrorsCount={savedErrors.length}
         masteredCount={masteredTopics.length}
         masteredXp={masteredXp}
+        syllabusPercent={syllabusProgress.overall.percent}
+        daysUntilEnem={enemCountdown.daysRemaining}
         exams={exams}
         selectedYear={selectedYear}
         onSelectYear={(year) => {
@@ -998,13 +1152,35 @@ export default function App() {
             </div>
           ) : null}
 
-          {activeView === 'learn' ? (
+          {activeView === 'syllabus' ? (
+            <SyllabusView
+              completedTopicIds={completedSyllabusIds}
+              masteredTopics={masteredTopics}
+              indexQuestionCounts={indexQuestionCounts}
+              isIndexLoaded={isSyllabusIndexLoaded}
+              onToggleTopic={handleToggleSyllabusTopic}
+              onLearnTopic={handleOpenTopicTheory}
+              onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
+            />
+          ) : activeView === 'schedule' ? (
+            <ScheduleView
+              config={scheduleConfig}
+              onChangeConfig={handleUpdateScheduleConfig}
+              completedTopicIds={completedSyllabusIds}
+              savedErrorsCount={savedErrors.length}
+              onLearnTopic={handleOpenTopicTheory}
+              onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
+              onOpenNotebook={() => handleChangeView('notebook')}
+              onOpenSyllabus={() => handleChangeView('syllabus')}
+            />
+          ) : activeView === 'learn' ? (
             <LearnMasterView
               masteredTopics={masteredTopics}
               onTopicMastered={handleTopicMastered}
               onPracticeOfficialTopic={handlePracticeOfficialTopic}
               onOpenAiModal={() => setIsGeminiModalOpen(true)}
               isCloudSignedIn={Boolean(user && isEmailVerified)}
+              externalLearnRequest={externalLearnRequest}
             />
           ) : activeView === 'notebook' ? (
             <ErrorNotebookView

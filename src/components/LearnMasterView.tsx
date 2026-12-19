@@ -69,6 +69,11 @@ interface LearnMasterViewProps {
   onPracticeOfficialTopic: (topic: string, options?: { preferAdvanced?: boolean }) => void;
   onOpenAiModal?: () => void;
   isCloudSignedIn?: boolean;
+  externalLearnRequest?: {
+    topic: string;
+    discipline?: ConcreteDiscipline;
+    nonce: number;
+  } | null;
 }
 
 type StageNumber = 1 | 2 | 3 | 4;
@@ -95,6 +100,7 @@ export function LearnMasterView({
   onPracticeOfficialTopic,
   onOpenAiModal,
   isCloudSignedIn = false,
+  externalLearnRequest = null,
 }: LearnMasterViewProps) {
   // Índice Semântico Oficial (./enem-index.json)
   const [semanticIndex, setSemanticIndex] = useState<SemanticIndexDocument | null>(null);
@@ -138,6 +144,7 @@ export function LearnMasterView({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const stageTopRef = useRef<HTMLDivElement | null>(null);
   const requestIdRef = useRef(0);
+  const lastExternalNonceRef = useRef<number | null>(null);
 
   // Carrega ./enem-index.json silenciosamente ao montar
   useEffect(() => {
@@ -278,6 +285,14 @@ export function LearnMasterView({
     },
     [resetTrailInteractions]
   );
+
+  // Recebe redirecionamentos diretos do Edital & Mapa de Incidência ou da Rotina & Cronograma
+  useEffect(() => {
+    if (!externalLearnRequest?.topic) return;
+    if (lastExternalNonceRef.current === externalLearnRequest.nonce) return;
+    lastExternalNonceRef.current = externalLearnRequest.nonce;
+    void launchMasteryTrail(externalLearnRequest.topic, externalLearnRequest.discipline);
+  }, [externalLearnRequest, launchMasteryTrail]);
 
   const handleBackToSelector = () => {
     requestIdRef.current += 1;

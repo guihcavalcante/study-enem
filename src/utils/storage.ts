@@ -119,3 +119,71 @@ export function clearSessionAccessMode(): void {
     // Ignora
   }
 }
+
+const SYLLABUS_CHECKED_STORAGE_KEY = 'enem_master_ai_syllabus_checked_v1';
+const SYLLABUS_DISMISSED_STORAGE_KEY = 'enem_master_ai_syllabus_dismissed_v1';
+const SCHEDULE_CONFIG_STORAGE_KEY = 'enem_master_ai_schedule_config_v1';
+
+export function loadSyllabusCheckedIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SYLLABUS_CHECKED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSyllabusCheckedIds(ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(SYLLABUS_CHECKED_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadSyllabusDismissedIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SYLLABUS_DISMISSED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSyllabusDismissedIds(ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(SYLLABUS_DISMISSED_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadScheduleConfig<T>(fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(SCHEDULE_CONFIG_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return { ...fallback, ...(parsed as Partial<T>) };
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveScheduleConfig<T>(config: T): void {
+  try {
+    window.localStorage.setItem(SCHEDULE_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignora quota exceeded
+  }
+}

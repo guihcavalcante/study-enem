@@ -26,8 +26,8 @@ export interface QuestionClassification {
   classifiedBy?: 'gemini' | 'baseline';
 }
 
-export type ActiveView = 'learn' | 'topic' | 'exam' | 'notebook';
-export type PracticeView = Exclude<ActiveView, 'learn'>;
+export type ActiveView = 'syllabus' | 'schedule' | 'learn' | 'topic' | 'exam' | 'notebook';
+export type PracticeView = 'topic' | 'exam' | 'notebook';
 
 export type QuestionOrigin = 'official-api' | 'official-fallback';
 
@@ -196,4 +196,88 @@ export interface MasteredTopicEntry {
   feynmanCompleted: boolean;
   feynmanSolid: boolean;
   masteredAt: number;
+}
+
+export type SubDisciplineId =
+  | 'aritmetica-proporcao'
+  | 'algebra-funcoes'
+  | 'geometria'
+  | 'estatistica-probabilidade'
+  | 'fisica'
+  | 'quimica'
+  | 'biologia'
+  | 'historia'
+  | 'geografia'
+  | 'filosofia'
+  | 'sociologia'
+  | 'gramatica-interpretacao'
+  | 'literatura'
+  | 'artes-cultura';
+
+export interface SyllabusTopic {
+  id: string;
+  title: string;
+  area: ConcreteDiscipline;
+  subDiscipline: SubDisciplineId;
+  subDisciplineLabel: string;
+  highIncidence: boolean;
+  incidenceWeight: number;
+  indexAliases: string[];
+  searchQuery: string;
+}
+
+export type SisuProfileId = 'medicina' | 'engenharias' | 'direito' | 'negocios' | 'geral';
+
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface SisuProfile {
+  id: SisuProfileId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  weights: Record<ConcreteDiscipline, number>;
+}
+
+export interface ScheduleConfig {
+  sisuProfile: SisuProfileId;
+  availableDays: WeekdayIndex[];
+  dailyHours: number;
+  examDateIso: string;
+  rotationOffset: number;
+}
+
+export type StudyMissionType = 'theory' | 'practice' | 'review';
+
+export interface StudyMissionTask {
+  id: string;
+  type: StudyMissionType;
+  title: string;
+  topic: string;
+  topicId?: string;
+  area: ConcreteDiscipline;
+  subDisciplineLabel: string;
+  durationMinutes: number;
+  highIncidence: boolean;
+  targetView: 'learn' | 'topic' | 'notebook';
+}
+
+export interface WeeklyDayPlan {
+  dayIndex: WeekdayIndex;
+  dayLabel: string;
+  shortLabel: string;
+  isStudyDay: boolean;
+  isToday: boolean;
+  totalMinutes: number;
+  tasks: StudyMissionTask[];
+}
+
+export interface GeneratedWeeklySchedule {
+  days: WeeklyDayPlan[];
+  todayMissions: StudyMissionTask[];
+  todayIsStudyDay: boolean;
+  nextStudyDayLabel: string | null;
+  weeklyHoursTotal: number;
+  pendingTopicsCount: number;
+  highIncidencePendingCount: number;
+  estimatedWeeksToFinishHighIncidence: number;
 }
