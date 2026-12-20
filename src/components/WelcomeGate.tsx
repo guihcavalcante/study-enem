@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  BookOpen,
   Cloud,
   Compass,
   Map,
@@ -31,33 +30,25 @@ const PLATFORM_PILLARS: Array<{
   {
     number: '01',
     view: 'schedule',
-    title: 'Painel de Foco Diário',
+    title: 'Minha Rotina',
     description:
-      'Abra e saiba exatamente o que estudar hoje, calibrado pelos pesos do seu curso no SISU.',
+      'Rotina automática até o ENEM com os assuntos da semana, teoria guiada, treino intercalado e avisos de revisão.',
     icon: Compass,
   },
   {
     number: '02',
     view: 'syllabus',
-    title: 'Edital & Mapa 80/20',
+    title: 'Edital Completo',
     description:
-      'Acompanhe todos os assuntos do ENEM com contagem real de questões oficiais e prioridade clara.',
+      'Todos os temas que caem na prova com destaque de Alta Incidência (80/20) e acompanhamento do que já foi estudado.',
     icon: Map,
   },
   {
     number: '03',
-    view: 'learn',
-    title: 'Trilhas de Domínio',
+    view: 'exam',
+    title: 'Simulados & Erros',
     description:
-      'Construa entendimento real em 4 etapas — intuição, pilares, recuperação ativa e Feynman.',
-    icon: BookOpen,
-  },
-  {
-    number: '04',
-    view: 'topic',
-    title: 'Prática & Diagnóstico',
-    description:
-      'Resolva questões oficiais por assunto ou simulado completo com diagnóstico cirúrgico imediato.',
+      'Questões oficiais do ENEM, simulados completos e Caderno de Erros com diagnóstico cirúrgico.',
     icon: Target,
   },
 ];

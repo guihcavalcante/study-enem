@@ -44,6 +44,7 @@ interface QuestionStageProps {
   onNextQuestion: () => void;
   onPrevQuestion: () => void;
   nextButtonLabel?: string;
+  hideTopicBeforeSubmit?: boolean;
 }
 
 function ResilientQuestionImage({ url, alt }: { url: string; alt: string }) {
@@ -119,7 +120,9 @@ export function QuestionStage({
   onNextQuestion,
   onPrevQuestion,
   nextButtonLabel = 'Próxima questão',
+  hideTopicBeforeSubmit = false,
 }: QuestionStageProps) {
+  const isBlindMode = hideTopicBeforeSubmit && !isSubmitted;
   const timerSeverity = getTimerSeverity(elapsedSeconds);
   const contextBlocks = parseEnemContextBlocks(question.context, question.files);
 
@@ -160,10 +163,14 @@ export function QuestionStage({
             <span className="font-mono font-medium text-[#18181B] tabular-nums dark:text-[#F4F5F7]">
               ENEM {question.year}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#57534E] dark:text-[#C9D0DE]">
-              {DISCIPLINE_LABELS[question.discipline]}
-            </span>
+            {!isBlindMode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#57534E] dark:text-[#C9D0DE]">
+                  {DISCIPLINE_LABELS[question.discipline]}
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-[#78716C] dark:text-[#8E96A8]">
               {questionIndex + 1} de {totalQuestions}
@@ -183,29 +190,43 @@ export function QuestionStage({
             {question.title}
           </h1>
 
-          {/* Automatic Gemini TRI & INEP Metadata — unboxed clean typography */}
+          {/* Automatic Gemini TRI & INEP Metadata — hidden before submit in Interleaved Blind Mode */}
           <div
             data-testid="question-metadata"
             className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs"
           >
-            <span className="font-medium text-indigo-600 dark:text-indigo-400">
-              Assunto: {classification.assunto_especifico}
-            </span>
-            <span className={`font-medium ${triColorClass}`}>
-              TRI: {classification.nivel_tri}
-            </span>
-            <span className="font-mono text-[#78716C] dark:text-[#98A1B3]">
-              {classification.habilidade_inep}
-            </span>
-            {isClassifying && (
-              <span className="text-[#78716C] dark:text-[#8E96A8]">
-                Refinando classificação com IA...
+            {isBlindMode ? (
+              <span
+                data-testid="blind-topic-placeholder"
+                className="font-medium text-[#78716C] dark:text-[#8E96A8]"
+              >
+                Assunto oculto até responder · Treino Intercalado
               </span>
-            )}
-            {!isClassifying && classificationError && (
-              <span className="text-amber-700 dark:text-amber-400" title={classificationError}>
-                Classificação base
-              </span>
+            ) : (
+              <>
+                <span
+                  data-testid="revealed-topic-label"
+                  className="font-medium text-indigo-600 dark:text-indigo-400"
+                >
+                  Assunto: {classification.assunto_especifico}
+                </span>
+                <span className={`font-medium ${triColorClass}`}>
+                  TRI: {classification.nivel_tri}
+                </span>
+                <span className="font-mono text-[#78716C] dark:text-[#98A1B3]">
+                  {classification.habilidade_inep}
+                </span>
+                {isClassifying && (
+                  <span className="text-[#78716C] dark:text-[#8E96A8]">
+                    Refinando classificação com IA...
+                  </span>
+                )}
+                {!isClassifying && classificationError && (
+                  <span className="text-amber-700 dark:text-amber-400" title={classificationError}>
+                    Classificação base
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>

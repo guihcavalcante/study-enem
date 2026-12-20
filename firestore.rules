@@ -52,6 +52,10 @@ service cloud.firestore {
       return val is string && val in ['A', 'B', 'C', 'D', 'E'];
     }
 
+    function isValidSisuProfile(val) {
+      return val is string && val in ['medicina', 'engenharias', 'direito', 'negocios', 'geral'];
+    }
+
     function parentUserExists(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
@@ -262,6 +266,152 @@ service cloud.firestore {
         && data.feynmanSolid is bool
         && data.masteredAt is number
         && data.masteredAt > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeeklyFocusItem(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'topicId',
+          'title',
+          'searchQuery',
+          'area',
+          'subDisciplineLabel',
+          'highIncidence',
+          'addedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'topicId',
+          'title',
+          'searchQuery',
+          'area',
+          'subDisciplineLabel',
+          'highIncidence',
+          'addedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.topicId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.searchQuery is string
+        && data.searchQuery.size() >= 1
+        && data.searchQuery.size() <= 160
+        && isValidDiscipline(data.area)
+        && data.subDisciplineLabel is string
+        && data.subDisciplineLabel.size() >= 1
+        && data.subDisciplineLabel.size() <= 120
+        && data.highIncidence is bool
+        && data.addedAt is number
+        && data.addedAt > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewRadarEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'topicId',
+          'title',
+          'searchQuery',
+          'area',
+          'subDisciplineLabel',
+          'lastStudiedAt',
+          'nextReviewAt',
+          'cycleStage',
+          'intervalDays',
+          'lastAccuracy',
+          'needsReinforcement',
+          'reviewCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'topicId',
+          'title',
+          'searchQuery',
+          'area',
+          'subDisciplineLabel',
+          'lastStudiedAt',
+          'nextReviewAt',
+          'cycleStage',
+          'intervalDays',
+          'lastAccuracy',
+          'needsReinforcement',
+          'reviewCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.topicId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.searchQuery is string
+        && data.searchQuery.size() >= 1
+        && data.searchQuery.size() <= 160
+        && isValidDiscipline(data.area)
+        && data.subDisciplineLabel is string
+        && data.subDisciplineLabel.size() >= 1
+        && data.subDisciplineLabel.size() <= 120
+        && data.lastStudiedAt is number
+        && data.lastStudiedAt > 0
+        && data.nextReviewAt is number
+        && data.nextReviewAt > 0
+        && data.cycleStage is number
+        && data.cycleStage >= 1
+        && data.cycleStage <= 3
+        && data.intervalDays is number
+        && data.intervalDays >= 1
+        && data.intervalDays <= 30
+        && data.lastAccuracy is number
+        && data.lastAccuracy >= -1
+        && data.lastAccuracy <= 100
+        && data.needsReinforcement is bool
+        && data.reviewCount is number
+        && data.reviewCount >= 0
+        && data.reviewCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyPreference(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'sisuProfile',
+          'examDateIso',
+          'updatedAtClient',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'sisuProfile',
+          'examDateIso',
+          'updatedAtClient',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidSisuProfile(data.sisuProfile)
+        && data.examDateIso is string
+        && data.examDateIso.size() == 10
+        && data.examDateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.updatedAtClient is number
+        && data.updatedAtClient > 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -560,6 +710,116 @@ service cloud.firestore {
           ]);
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+      }
+
+      // --- Subcollection: /users/{userId}/weeklyFocus/{topicId} ---
+      match /weeklyFocus/{topicId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidWeeklyFocusItem(incoming(), userId)
+          && incoming().topicId == topicId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidWeeklyFocusItem(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().topicId == existing().topicId
+          && incoming().topicId == topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'searchQuery',
+            'area',
+            'subDisciplineLabel',
+            'highIncidence',
+            'addedAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+      }
+
+      // --- Subcollection: /users/{userId}/reviewRadar/{topicId} ---
+      match /reviewRadar/{topicId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidReviewRadarEntry(incoming(), userId)
+          && incoming().topicId == topicId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isValidReviewRadarEntry(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().topicId == existing().topicId
+          && incoming().topicId == topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'searchQuery',
+            'area',
+            'subDisciplineLabel',
+            'lastStudiedAt',
+            'nextReviewAt',
+            'cycleStage',
+            'intervalDays',
+            'lastAccuracy',
+            'needsReinforcement',
+            'reviewCount',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(topicId);
+      }
+
+      // --- Subcollection: /users/{userId}/preferences/{prefId} ---
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(userId) && prefId == 'study';
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && prefId == 'study'
+          && isValidStudyPreference(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && prefId == 'study'
+          && isValidStudyPreference(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'sisuProfile',
+            'examDateIso',
+            'updatedAtClient',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && prefId == 'study';
       }
     }
   }

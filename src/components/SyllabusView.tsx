@@ -17,6 +17,8 @@ import type {
 interface SyllabusViewProps {
   completedTopicIds: ReadonlySet<string>;
   masteredTopics: MasteredTopicEntry[];
+  priorityAreas: readonly ConcreteDiscipline[];
+  priorityLabel: string;
   indexQuestionCounts: Record<string, number>;
   isIndexLoaded: boolean;
   onToggleTopic: (topicId: string) => void;
@@ -37,6 +39,8 @@ const AREA_FILTERS: Array<{ id: AreaFilter; label: string }> = [
 export function SyllabusView({
   completedTopicIds,
   masteredTopics,
+  priorityAreas,
+  priorityLabel,
   indexQuestionCounts,
   isIndexLoaded,
   onToggleTopic,
@@ -170,7 +174,6 @@ export function SyllabusView({
               {topic.title}
             </button>
 
-            {/* Unboxed quiet metadata line — Zero pill sandwiches */}
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#78716C] dark:text-[#8E96A8]">
               <span
                 data-testid={`syllabus-count-${topic.id}`}
@@ -206,7 +209,7 @@ export function SyllabusView({
           </div>
         </div>
 
-        {/* Clean unified inline actions: Aprender -> Praticar */}
+        {/* Clean minimal inline actions */}
         <div className="flex items-center gap-1.5 pl-8 sm:pl-0 shrink-0">
           <button
             type="button"
@@ -236,15 +239,14 @@ export function SyllabusView({
       <header className="space-y-5">
         <div className="space-y-1.5">
           <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-[2rem] sm:leading-tight dark:text-[#F4F5F7]">
-            Edital &amp; Incidência
+            Edital Completo
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
-            Marque o que já estudou, priorize os temas de alta incidência e salte direto para a
-            teoria ou questões oficiais.
+            Todos os assuntos do ENEM organizados por matéria, com destaque de alta incidência e
+            sincronização automática com sua rotina e revisões.
           </p>
         </div>
 
-        {/* Single Quiet Progress Summary — Zero Nested Card Clutter */}
         <section
           aria-label="Progresso de domínio do edital"
           data-testid="syllabus-progress-summary"
@@ -420,17 +422,25 @@ export function SyllabusView({
               aria-label={areaGroup.label}
               className="rounded-2xl border border-[#E7E5DF] bg-white px-5 py-5 sm:px-6 dark:border-[#1E222B] dark:bg-[#13161C]"
             >
-              {/* Area Heading */}
-              <div className="flex items-baseline justify-between gap-2 border-b border-[#EFECE6] pb-3.5 dark:border-[#1E222B]">
-                <h2 className="font-display text-base font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7]">
-                  {areaGroup.label}
-                </h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#EFECE6] pb-3.5 dark:border-[#1E222B]">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h2 className="font-display text-base font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7]">
+                    {areaGroup.label}
+                  </h2>
+                  {priorityAreas.includes(areaGroup.area) && (
+                    <span
+                      data-testid={`syllabus-priority-${areaGroup.area}`}
+                      className="text-xs font-medium text-indigo-600 dark:text-indigo-400"
+                    >
+                      · Prioridade ({priorityLabel})
+                    </span>
+                  )}
+                </div>
                 <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8]">
                   {areaGroup.stats.completed}/{areaGroup.stats.total} ({areaGroup.stats.percent}%)
                 </span>
               </div>
 
-              {/* Sub-disciplines */}
               <div className="divide-y divide-[#EFECE6] dark:divide-[#1E222B]">
                 {areaGroup.subGroups.map((sub) => (
                   <div key={sub.subId} className="pt-4 pb-1 first:pt-4">

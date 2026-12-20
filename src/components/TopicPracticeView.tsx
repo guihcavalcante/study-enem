@@ -68,6 +68,13 @@ interface TopicPracticeViewProps {
   onEnrichSavedDiagnostic: (questionId: string, feedback: DiagnosticFeedback) => void;
   onLearnTopic?: (topic: string, area?: ConcreteDiscipline) => void;
   onOpenAiModal?: () => void;
+  onTopicPracticeProgress?: (payload: {
+    sessionId: string;
+    topic: string;
+    area: ConcreteDiscipline;
+    correct: number;
+    total: number;
+  }) => void;
   externalTopicRequest?: { topic: string; nonce: number; preferAdvanced?: boolean } | null;
 }
 
@@ -89,6 +96,7 @@ export function TopicPracticeView({
   onEnrichSavedDiagnostic,
   onLearnTopic,
   onOpenAiModal,
+  onTopicPracticeProgress,
   externalTopicRequest,
 }: TopicPracticeViewProps) {
   // Índice Semântico Pré-Classificado (./enem-index.json)
@@ -134,6 +142,19 @@ export function TopicPracticeView({
   const classifyingIdsRef = useRef<Set<string>>(new Set());
   const searchRequestIdRef = useRef(0);
   const questionLoadIdRef = useRef(0);
+  const topicSessionStatsRef = useRef<{
+    sessionId: string;
+    topicKey: string;
+    answeredIds: Set<string>;
+    correct: number;
+    total: number;
+  }>({
+    sessionId: '',
+    topicKey: '',
+    answeredIds: new Set(),
+    correct: 0,
+    total: 0,
+  });
 
   // Carrega ./enem-index.json silenciosamente na inicialização
   useEffect(() => {
@@ -559,6 +580,31 @@ export function TopicPracticeView({
     };
 
     onRecordAttempt(record);
+
+    if (onTopicPracticeProgress && activeTopic) {
+      const normalizedTopicKey = normalizeText(activeTopic);
+      const stats = topicSessionStatsRef.current;
+      if (stats.topicKey !== normalizedTopicKey || !stats.sessionId) {
+        stats.sessionId = `${normalizedTopicKey}_${Date.now()}`;
+        stats.topicKey = normalizedTopicKey;
+        stats.answeredIds = new Set();
+        stats.correct = 0;
+        stats.total = 0;
+      }
+      if (!stats.answeredIds.has(activeQuestion.id)) {
+        stats.answeredIds.add(activeQuestion.id);
+        stats.total += 1;
+        if (isCorrect) stats.correct += 1;
+        onTopicPracticeProgress({
+          sessionId: stats.sessionId,
+          topic: activeTopic,
+          area: activeDiscipline,
+          correct: stats.correct,
+          total: stats.total,
+        });
+      }
+    }
+
     void requestDiagnostic(
       activeQuestion,
       selectedLetter,
@@ -569,11 +615,14 @@ export function TopicPracticeView({
   }, [
     activeQuestion,
     activeClassification,
+    activeTopic,
+    activeDiscipline,
     selectedLetter,
     isSubmitted,
     isChute,
     elapsedSeconds,
     onRecordAttempt,
+    onTopicPracticeProgress,
     requestDiagnostic,
   ]);
 

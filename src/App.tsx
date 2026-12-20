@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, MailCheck, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  MailCheck,
+  RefreshCw,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   onAuthStateChanged,
   sendEmailVerification,
@@ -17,7 +26,8 @@ import { WelcomeGate } from './components/WelcomeGate';
 import { TopicPracticeView } from './components/TopicPracticeView';
 import { LearnMasterView } from './components/LearnMasterView';
 import { SyllabusView } from './components/SyllabusView';
-import { ScheduleView } from './components/ScheduleView';
+import { MyRoutineView } from './components/MyRoutineView';
+import { LivingPracticeSession, type LivingAnsweredItem } from './components/LivingPracticeSession';
 import { ExamFiltersDrawer } from './components/ExamFiltersDrawer';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
@@ -29,32 +39,46 @@ import {
   getBaselineClassification,
 } from './utils/triEngine';
 import {
+  ENEM_SYLLABUS,
   calculateSyllabusProgress,
   countSyllabusTopicsInIndex,
   findMatchingSyllabusTopicIds,
   resolveCompletedSyllabusIds,
 } from './utils/syllabusEngine';
+import { generateEnemRoutine } from './utils/routineEngine';
 import {
-  calculateEnemCountdown,
-  createDefaultScheduleConfig,
-} from './utils/scheduleEngine';
+  INTERLEAVED_MAX_QUESTIONS,
+  INTERLEAVED_MIN_QUESTIONS,
+  REVIEW_MICRO_SESSION_COUNT,
+  createDefaultTargetCourseConfig,
+  getRadarOverview,
+  recordTopicPerformanceInRadar,
+  registerTopicStudiedInRadar,
+  resolveTopicDescriptorForRadar,
+} from './utils/learningCycleEngine';
 import {
   loadAttempts,
   loadCachedClassifications,
   loadMasteredTopics,
+  loadReviewRadar,
+  loadRoutineWeekIndex,
   loadSavedErrors,
-  loadScheduleConfig,
   loadSessionAccessMode,
   loadSyllabusCheckedIds,
   loadSyllabusDismissedIds,
+  loadTargetCourseConfig,
+  loadWeeklyFocus,
   saveAttemptsToStorage,
   saveCachedClassifications,
   saveErrorsToStorage,
   saveMasteredTopicsToStorage,
-  saveScheduleConfig,
+  saveReviewRadarToStorage,
+  saveRoutineWeekIndex,
   saveSessionAccessMode,
   saveSyllabusCheckedIds,
   saveSyllabusDismissedIds,
+  saveTargetCourseConfig,
+  saveWeeklyFocusToStorage,
   type AccessMode,
 } from './utils/storage';
 import {
@@ -70,8 +94,10 @@ import {
   deleteSavedErrorFromCloud,
   mergeMasteredTopics,
   saveAttemptToCloud,
+  saveTargetCourseToCloud,
   syncLocalAndCloudProgress,
   upsertMasteredTopicToCloud,
+  upsertReviewRadarToCloud,
   upsertSavedErrorToCloud,
 } from './utils/cloudSync';
 import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
@@ -91,10 +117,14 @@ import type {
   DisciplineId,
   EnemExamSummary,
   EnemQuestion,
+  LivingSessionConfig,
   MasteredTopicEntry,
   QuestionClassification,
+  ReviewRadarEntry,
+  RoutineWeekPlan,
   SavedErrorEntry,
-  ScheduleConfig,
+  SyllabusTopic,
+  TargetCourseConfig,
   TriLevelFilter,
 } from './types/enem';
 
@@ -133,7 +163,8 @@ export default function App() {
   } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isExamFiltersOpen, setIsExamFiltersOpen] = useState(false);
-  const [isScheduleDrawerOpen, setIsScheduleDrawerOpen] = useState(false);
+  const [activeLivingSession, setActiveLivingSession] = useState<LivingSessionConfig | null>(null);
+  const [learnReturnView, setLearnReturnView] = useState<'schedule' | 'syllabus'>('schedule');
   const [syllabusToast, setSyllabusToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -200,9 +231,11 @@ export default function App() {
   const [syllabusDismissedIds, setSyllabusDismissedIds] = useState<string[]>(() =>
     loadSyllabusDismissedIds()
   );
-  const [scheduleConfig, setScheduleConfig] = useState<ScheduleConfig>(() =>
-    loadScheduleConfig(createDefaultScheduleConfig())
+  const [targetCourse, setTargetCourse] = useState<TargetCourseConfig>(() =>
+    loadTargetCourseConfig(createDefaultTargetCourseConfig())
   );
+  const [routineWeekIndex, setRoutineWeekIndex] = useState<number>(() => loadRoutineWeekIndex());
+  const [reviewRadar, setReviewRadar] = useState<ReviewRadarEntry[]>(() => loadReviewRadar());
   const [indexQuestionCounts, setIndexQuestionCounts] = useState<Record<string, number>>({});
   const [isSyllabusIndexLoaded, setIsSyllabusIndexLoaded] = useState<boolean>(false);
 
@@ -212,6 +245,9 @@ export default function App() {
   const syncedUidRef = useRef<string | null>(null);
   const savedErrorsRef = useRef<SavedErrorEntry[]>(savedErrors);
   const cloudUserRef = useRef<{ uid: string; emailVerified: boolean } | null>(null);
+  const topicPracticeRadarBaseRef = useRef<
+    Map<string, { hadPrevious: boolean; previousEntry: ReviewRadarEntry | null }>
+  >(new Map());
 
   useEffect(() => {
     savedErrorsRef.current = savedErrors;
@@ -249,7 +285,10 @@ export default function App() {
         displayName,
         loadAttempts(),
         loadSavedErrors(),
-        loadMasteredTopics()
+        loadMasteredTopics(),
+        loadWeeklyFocus(),
+        loadReviewRadar(),
+        loadTargetCourseConfig(createDefaultTargetCourseConfig())
       );
       setAttempts(result.attempts);
       saveAttemptsToStorage(result.attempts);
@@ -257,6 +296,17 @@ export default function App() {
       saveErrorsToStorage(result.savedErrors);
       setMasteredTopics(result.masteredTopics);
       saveMasteredTopicsToStorage(result.masteredTopics);
+      saveWeeklyFocusToStorage(result.weeklyFocus);
+      setReviewRadar(result.reviewRadar);
+      saveReviewRadarToStorage(result.reviewRadar);
+      setTargetCourse((prev) => {
+        const merged: TargetCourseConfig = {
+          ...result.targetCourse,
+          manualPriorityArea: prev.manualPriorityArea ?? null,
+        };
+        saveTargetCourseConfig(merged);
+        return merged;
+      });
       syncedUidRef.current = targetUser.uid;
 
       if (
@@ -798,6 +848,7 @@ export default function App() {
   };
 
   const handleChangeView = useCallback((view: ActiveView) => {
+    setActiveLivingSession(null);
     setActiveView(view);
   }, []);
 
@@ -820,6 +871,21 @@ export default function App() {
       });
     }
 
+    // Registra o assunto dominado no Radar de Revisão caso ainda não esteja sendo monitorado
+    const descriptor = resolveTopicDescriptorForRadar(entry.topic, entry.discipline);
+    setReviewRadar((prev) => {
+      if (prev.some((r) => r.topicId === descriptor.topicId)) return prev;
+      const { next, updatedEntry } = registerTopicStudiedInRadar(prev, descriptor);
+      saveReviewRadarToStorage(next);
+      const activeCloudUser = cloudUserRef.current;
+      if (activeCloudUser?.emailVerified) {
+        void upsertReviewRadarToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+          // Segue salvo localmente
+        });
+      }
+      return next;
+    });
+
     const activeCloudUser = cloudUserRef.current;
     if (activeCloudUser?.emailVerified) {
       void upsertMasteredTopicToCloud(activeCloudUser.uid, entry).catch(() => {
@@ -841,10 +907,18 @@ export default function App() {
     [completedSyllabusIds]
   );
 
-  const enemCountdown = useMemo(
-    () => calculateEnemCountdown(scheduleConfig.examDateIso),
-    [scheduleConfig.examDateIso]
+  const routine = useMemo(
+    () => generateEnemRoutine(targetCourse, completedSyllabusIds),
+    [targetCourse, completedSyllabusIds]
   );
+
+  const safeRoutineWeekIndex = Math.max(
+    0,
+    Math.min(routineWeekIndex, Math.max(0, routine.totalWeeks - 1))
+  );
+  const currentWeekNumber = routine.weeks[safeRoutineWeekIndex]?.weekNumber ?? 1;
+
+  const radarOverview = useMemo(() => getRadarOverview(reviewRadar), [reviewRadar]);
 
   const handleToggleSyllabusTopic = useCallback(
     (topicId: string) => {
@@ -883,6 +957,28 @@ export default function App() {
           return next;
         });
 
+        const syllabusTopic = ENEM_SYLLABUS.find((t) => t.id === topicId);
+        if (syllabusTopic) {
+          setReviewRadar((prev) => {
+            if (prev.some((r) => r.topicId === syllabusTopic.id)) return prev;
+            const { next, updatedEntry } = registerTopicStudiedInRadar(prev, {
+              topicId: syllabusTopic.id,
+              title: syllabusTopic.title,
+              searchQuery: syllabusTopic.searchQuery,
+              area: syllabusTopic.area,
+              subDisciplineLabel: syllabusTopic.subDisciplineLabel,
+            });
+            saveReviewRadarToStorage(next);
+            const activeCloudUser = cloudUserRef.current;
+            if (activeCloudUser?.emailVerified) {
+              void upsertReviewRadarToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+                // Segue salvo localmente
+              });
+            }
+            return next;
+          });
+        }
+
         const nextCompleted = new Set(completedSyllabusIds);
         nextCompleted.add(topicId);
         const nextProgress = calculateSyllabusProgress(nextCompleted);
@@ -892,13 +988,183 @@ export default function App() {
     [completedSyllabusIds, masteredTopics]
   );
 
-  const handleUpdateScheduleConfig = useCallback(
-    (updater: (prev: ScheduleConfig) => ScheduleConfig) => {
-      setScheduleConfig((prev) => {
-        const next = updater(prev);
-        saveScheduleConfig(next);
-        return next;
+  const handleSaveTargetCourse = useCallback((next: TargetCourseConfig) => {
+    setTargetCourse(next);
+    saveTargetCourseConfig(next);
+    setSyllabusToast('Rotina atualizada com sua prioridade');
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void saveTargetCourseToCloud(activeCloudUser.uid, next).catch(() => {
+        setCloudSyncError('Preferência salva localmente, mas houve erro ao sincronizar na nuvem.');
       });
+    }
+  }, []);
+
+  const handleSelectRoutineWeek = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(nextIndex, Math.max(0, routine.totalWeeks - 1)));
+      setRoutineWeekIndex(clamped);
+      saveRoutineWeekIndex(clamped);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [routine.totalWeeks]
+  );
+
+  const handleToggleRoutineTopicStudied = useCallback(
+    (topic: SyllabusTopic) => {
+      handleToggleSyllabusTopic(topic.id);
+    },
+    [handleToggleSyllabusTopic]
+  );
+
+  const handleStartWeeklyTraining = useCallback((week: RoutineWeekPlan) => {
+    const sourceTopics = week.topics.map((topic) => ({
+      topicId: topic.id,
+      title: topic.title,
+      searchQuery: topic.searchQuery,
+      area: topic.area,
+      subDisciplineLabel: topic.subDisciplineLabel,
+    }));
+
+    const targetCount =
+      week.topics.length >= 4 ? INTERLEAVED_MAX_QUESTIONS : INTERLEAVED_MIN_QUESTIONS;
+
+    setActiveLivingSession({
+      mode: 'interleaved',
+      title: `Treino da Semana ${week.weekNumber}`,
+      subtitle: `${targetCount} questões oficiais misturando os ${week.topics.length} assuntos desta semana · Tema oculto antes de responder`,
+      hideTopicBeforeSubmit: true,
+      targetCount,
+      topics: sourceTopics,
+      nonce: Date.now(),
+    });
+    setActiveView('schedule');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleStartMicroReview = useCallback((entry: ReviewRadarEntry) => {
+    setActiveLivingSession({
+      mode: 'review',
+      title: `Revisão: ${entry.title}`,
+      subtitle: `Micro-revisão de ${REVIEW_MICRO_SESSION_COUNT} questões oficiais · Curva do esquecimento`,
+      hideTopicBeforeSubmit: false,
+      targetCount: REVIEW_MICRO_SESSION_COUNT,
+      topics: [
+        {
+          topicId: entry.topicId,
+          title: entry.title,
+          searchQuery: entry.searchQuery,
+          area: entry.area,
+          subDisciplineLabel: entry.subDisciplineLabel,
+        },
+      ],
+      nonce: Date.now(),
+    });
+    setActiveView('schedule');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleCompleteLivingSession = useCallback((answeredItems: LivingAnsweredItem[]) => {
+    if (answeredItems.length === 0) return;
+
+    const grouped = new Map<
+      string,
+      {
+        topicId: string;
+        title: string;
+        searchQuery: string;
+        area: ConcreteDiscipline;
+        subDisciplineLabel: string;
+        correct: number;
+        total: number;
+      }
+    >();
+
+    for (const item of answeredItems) {
+      const existing = grouped.get(item.sourceTopicId);
+      if (!existing) {
+        grouped.set(item.sourceTopicId, {
+          topicId: item.sourceTopicId,
+          title: item.sourceTopicTitle,
+          searchQuery: item.sourceSearchQuery,
+          area: item.sourceArea,
+          subDisciplineLabel: item.sourceSubDisciplineLabel,
+          correct: item.isCorrect ? 1 : 0,
+          total: 1,
+        });
+      } else {
+        existing.total += 1;
+        if (item.isCorrect) existing.correct += 1;
+      }
+    }
+
+    const updatedEntriesForCloud: ReviewRadarEntry[] = [];
+    setReviewRadar((prev) => {
+      let current = prev;
+      for (const bucket of grouped.values()) {
+        const res = recordTopicPerformanceInRadar(current, bucket);
+        current = res.next;
+        updatedEntriesForCloud.push(res.updatedEntry);
+      }
+      saveReviewRadarToStorage(current);
+      return current;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      for (const entry of updatedEntriesForCloud) {
+        void upsertReviewRadarToCloud(activeCloudUser.uid, entry).catch(() => {
+          // Segue salvo localmente
+        });
+      }
+    }
+  }, []);
+
+  const handleTopicPracticeProgress = useCallback(
+    (payload: {
+      sessionId: string;
+      topic: string;
+      area: ConcreteDiscipline;
+      correct: number;
+      total: number;
+    }) => {
+      const descriptor = resolveTopicDescriptorForRadar(payload.topic, payload.area);
+      let updatedForCloud: ReviewRadarEntry | null = null;
+
+      setReviewRadar((prev) => {
+        const baseMap = topicPracticeRadarBaseRef.current;
+        if (!baseMap.has(payload.sessionId)) {
+          const existingBeforeSession =
+            prev.find((entry) => entry.topicId === descriptor.topicId) ?? null;
+          baseMap.set(payload.sessionId, {
+            hadPrevious: Boolean(existingBeforeSession),
+            previousEntry: existingBeforeSession,
+          });
+        }
+        const baseline = baseMap.get(payload.sessionId);
+        const withoutTopic = prev.filter((entry) => entry.topicId !== descriptor.topicId);
+        const seedEntries =
+          baseline?.hadPrevious && baseline.previousEntry
+            ? [baseline.previousEntry, ...withoutTopic]
+            : withoutTopic;
+
+        const res = recordTopicPerformanceInRadar(seedEntries, {
+          ...descriptor,
+          correct: payload.correct,
+          total: payload.total,
+        });
+        saveReviewRadarToStorage(res.next);
+        updatedForCloud = res.updatedEntry;
+        return res.next;
+      });
+
+      const activeCloudUser = cloudUserRef.current;
+      if (updatedForCloud && activeCloudUser?.emailVerified) {
+        void upsertReviewRadarToCloud(activeCloudUser.uid, updatedForCloud).catch(() => {
+          // Segue salvo localmente
+        });
+      }
     },
     []
   );
@@ -907,6 +1173,7 @@ export default function App() {
     (topic: string, area?: ConcreteDiscipline) => {
       const cleaned = topic.trim();
       if (!cleaned) return;
+      setLearnReturnView(activeView === 'syllabus' ? 'syllabus' : 'schedule');
       setExternalLearnRequest({
         topic: cleaned,
         discipline: area,
@@ -915,7 +1182,7 @@ export default function App() {
       setActiveView('learn');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    []
+    [activeView]
   );
 
   const handlePracticeOfficialTopic = useCallback(
@@ -971,7 +1238,6 @@ export default function App() {
       isAuthModalOpen ||
       isGeminiModalOpen ||
       isExamFiltersOpen ||
-      isScheduleDrawerOpen ||
       mobileSidebarOpen ||
       (!accessMode && !user),
     isPracticeView: activeView === 'exam' && !isLoadingQuestions && Boolean(activeQuestion),
@@ -1048,9 +1314,9 @@ export default function App() {
         activeView={activeView}
         onChangeView={handleChangeView}
         savedErrorsCount={savedErrors.length}
-        masteredCount={masteredTopics.length}
         syllabusPercent={syllabusProgress.overall.percent}
-        daysUntilEnem={enemCountdown.daysRemaining}
+        currentWeekNumber={currentWeekNumber}
+        dueReviewsCount={radarOverview.dueToday.length}
         streak={streak}
         totalAnswered={triEstimate.totalAnswered}
         accuracyPercent={triEstimate.accuracyPercent}
@@ -1151,29 +1417,15 @@ export default function App() {
             </div>
           ) : null}
 
-          {/* Unified Practice Hub Mode Switcher (Por Assunto · Simulado Oficial · Caderno de Erros) */}
+          {/* Unified Practice Hub Mode Switcher (Simulado Oficial · Caderno de Erros · Por Assunto) */}
           {isPracticeHub && (
             <div className="mx-auto mb-6 max-w-4xl flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
-                aria-label="Modos de prática"
+                aria-label="Modos de simulados e prática"
                 data-testid="practice-mode-switcher"
                 className="inline-flex items-center rounded-xl border border-[#E7E5DF] bg-[#F2F0EB]/90 p-1 dark:border-[#1E222B] dark:bg-[#13161C]"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeView === 'topic'}
-                  data-testid="practice-tab-topic"
-                  onClick={() => handleChangeView('topic')}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
-                    activeView === 'topic'
-                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
-                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
-                  }`}
-                >
-                  Por Assunto
-                </button>
                 <button
                   type="button"
                   role="tab"
@@ -1206,6 +1458,20 @@ export default function App() {
                       {savedErrors.length}
                     </span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'topic'}
+                  data-testid="practice-tab-topic"
+                  onClick={() => handleChangeView('topic')}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                    activeView === 'topic'
+                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
+                  }`}
+                >
+                  Por Assunto
                 </button>
               </div>
 
@@ -1242,6 +1508,8 @@ export default function App() {
             <SyllabusView
               completedTopicIds={completedSyllabusIds}
               masteredTopics={masteredTopics}
+              priorityAreas={routine.priorityAreas}
+              priorityLabel={routine.prioritySummary}
               indexQuestionCounts={indexQuestionCounts}
               isIndexLoaded={isSyllabusIndexLoaded}
               onToggleTopic={handleToggleSyllabusTopic}
@@ -1249,28 +1517,68 @@ export default function App() {
               onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
             />
           ) : activeView === 'schedule' ? (
-            <ScheduleView
-              config={scheduleConfig}
-              onChangeConfig={handleUpdateScheduleConfig}
-              completedTopicIds={completedSyllabusIds}
-              syllabusOverallPercent={syllabusProgress.overall.percent}
-              syllabusHighIncidencePercent={syllabusProgress.highIncidence.percent}
-              savedErrorsCount={savedErrors.length}
-              onLearnTopic={handleOpenTopicTheory}
-              onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
-              onOpenNotebook={() => handleChangeView('notebook')}
-              onOpenSyllabus={() => handleChangeView('syllabus')}
-              onDrawerOpenChange={setIsScheduleDrawerOpen}
-            />
+            activeLivingSession ? (
+              <LivingPracticeSession
+                session={activeLivingSession}
+                existingRadar={reviewRadar}
+                isModalOpen={
+                  isAuthModalOpen ||
+                  isGeminiModalOpen ||
+                  isExamFiltersOpen ||
+                  mobileSidebarOpen
+                }
+                savedErrors={savedErrors}
+                onRecordAttempt={handleRecordAttempt}
+                onToggleSaveError={handleToggleSaveErrorPayload}
+                onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
+                onOpenAiModal={() => setIsGeminiModalOpen(true)}
+                onCompleteSession={handleCompleteLivingSession}
+                onExit={() => setActiveLivingSession(null)}
+              />
+            ) : (
+              <MyRoutineView
+                routine={routine}
+                currentWeekIndex={safeRoutineWeekIndex}
+                targetCourse={targetCourse}
+                reviewRadar={reviewRadar}
+                completedTopicIds={completedSyllabusIds}
+                savedErrorsCount={savedErrors.length}
+                onSelectWeekIndex={handleSelectRoutineWeek}
+                onSaveTargetCourse={handleSaveTargetCourse}
+                onToggleTopicStudied={handleToggleRoutineTopicStudied}
+                onLearnTopic={handleOpenTopicTheory}
+                onStartWeeklyTraining={handleStartWeeklyTraining}
+                onStartMicroReview={handleStartMicroReview}
+                onOpenSyllabus={() => handleChangeView('syllabus')}
+                onOpenNotebook={() => handleChangeView('notebook')}
+              />
+            )
           ) : activeView === 'learn' ? (
-            <LearnMasterView
-              masteredTopics={masteredTopics}
-              onTopicMastered={handleTopicMastered}
-              onPracticeOfficialTopic={handlePracticeOfficialTopic}
-              onOpenAiModal={() => setIsGeminiModalOpen(true)}
-              isCloudSignedIn={Boolean(user && isEmailVerified)}
-              externalLearnRequest={externalLearnRequest}
-            />
+            <div className="space-y-4">
+              <div className="mx-auto max-w-4xl">
+                <button
+                  type="button"
+                  data-testid="learn-back-btn"
+                  onClick={() => handleChangeView(learnReturnView)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#57534E] transition-colors hover:bg-[#EFECE6] hover:text-[#18181B] dark:text-[#98A1B3] dark:hover:bg-[#1D222C] dark:hover:text-[#F4F5F7]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {learnReturnView === 'syllabus'
+                      ? 'Voltar para Edital Completo'
+                      : 'Voltar para Minha Rotina'}
+                  </span>
+                </button>
+              </div>
+              <LearnMasterView
+                masteredTopics={masteredTopics}
+                onTopicMastered={handleTopicMastered}
+                onPracticeOfficialTopic={handlePracticeOfficialTopic}
+                onOpenAiModal={() => setIsGeminiModalOpen(true)}
+                isCloudSignedIn={Boolean(user && isEmailVerified)}
+                externalLearnRequest={externalLearnRequest}
+              />
+            </div>
           ) : activeView === 'notebook' ? (
             <ErrorNotebookView
               entries={savedErrors}
@@ -1284,7 +1592,6 @@ export default function App() {
                 isAuthModalOpen ||
                 isGeminiModalOpen ||
                 isExamFiltersOpen ||
-                isScheduleDrawerOpen ||
                 mobileSidebarOpen
               }
               savedErrors={savedErrors}
@@ -1296,6 +1603,7 @@ export default function App() {
               onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
               onLearnTopic={handleOpenTopicTheory}
               onOpenAiModal={() => setIsGeminiModalOpen(true)}
+              onTopicPracticeProgress={handleTopicPracticeProgress}
               externalTopicRequest={externalTopicRequest}
             />
           ) : (

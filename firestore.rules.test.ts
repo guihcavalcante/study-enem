@@ -41,3 +41,13 @@ test('firestore.rules secures shared_lessons and shared_diagnoses with direct-ge
   assert.ok(rulesContent.includes('allow update: if false;'));
   assert.ok(rulesContent.includes('allow delete: if false;'));
 });
+
+test('firestore.rules secures weeklyFocus, reviewRadar, and preferences with strict schema blueprints and owner-only guards', () => {
+  assert.ok(rulesContent.includes('isValidWeeklyFocusItem(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidReviewRadarEntry(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidStudyPreference(incoming(), userId)'));
+  assert.ok(rulesContent.includes('match /weeklyFocus/{topicId}'));
+  assert.ok(rulesContent.includes('match /reviewRadar/{topicId}'));
+  assert.ok(rulesContent.includes('match /preferences/{prefId}'));
+  assert.ok(rulesContent.includes("prefId == 'study'"));
+});

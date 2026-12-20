@@ -1,5 +1,4 @@
 import {
-  BookOpen,
   Compass,
   Flame,
   KeyRound,
@@ -13,9 +12,9 @@ interface SidebarProps {
   activeView: ActiveView;
   onChangeView: (view: ActiveView) => void;
   savedErrorsCount: number;
-  masteredCount: number;
   syllabusPercent: number;
-  daysUntilEnem: number;
+  currentWeekNumber: number;
+  dueReviewsCount?: number;
   streak: number;
   totalAnswered: number;
   accuracyPercent: number;
@@ -29,9 +28,9 @@ export function Sidebar({
   activeView,
   onChangeView,
   savedErrorsCount,
-  masteredCount,
   syllabusPercent,
-  daysUntilEnem,
+  currentWeekNumber,
+  dueReviewsCount = 0,
   streak,
   totalAnswered,
   accuracyPercent,
@@ -40,8 +39,9 @@ export function Sidebar({
   isOpenMobile,
   onCloseMobile,
 }: SidebarProps) {
+  const isRoutineActive = activeView === 'schedule' || activeView === 'learn';
   const isPracticeActive =
-    activeView === 'topic' || activeView === 'exam' || activeView === 'notebook';
+    activeView === 'exam' || activeView === 'notebook' || activeView === 'topic';
 
   const navItems: Array<{
     id: ActiveView;
@@ -49,41 +49,34 @@ export function Sidebar({
     icon: typeof Compass;
     isActive: boolean;
     metric?: string;
-    metricAccent?: boolean;
+    metricTone?: 'default' | 'emerald' | 'indigo';
     testId: string;
   }> = [
     {
       id: 'schedule',
-      label: 'Hoje',
+      label: 'Minha Rotina',
       icon: Compass,
-      isActive: activeView === 'schedule',
-      metric: `${daysUntilEnem}d`,
+      isActive: isRoutineActive,
+      metric: dueReviewsCount > 0 ? `${dueReviewsCount} rev` : `Sem ${currentWeekNumber}`,
+      metricTone: dueReviewsCount > 0 ? 'indigo' : 'default',
       testId: 'sidebar-nav-schedule',
     },
     {
       id: 'syllabus',
-      label: 'Edital',
+      label: 'Edital Completo',
       icon: Map,
       isActive: activeView === 'syllabus',
       metric: `${syllabusPercent}%`,
-      metricAccent: syllabusPercent > 0,
+      metricTone: syllabusPercent > 0 ? 'emerald' : 'default',
       testId: 'sidebar-nav-syllabus',
     },
     {
-      id: 'learn',
-      label: 'Estudar',
-      icon: BookOpen,
-      isActive: activeView === 'learn',
-      metric: masteredCount > 0 ? String(masteredCount) : undefined,
-      metricAccent: masteredCount > 0,
-      testId: 'sidebar-nav-learn',
-    },
-    {
-      id: 'topic',
-      label: 'Praticar',
+      id: 'exam',
+      label: 'Simulados & Erros',
       icon: Target,
       isActive: isPracticeActive,
       metric: savedErrorsCount > 0 ? String(savedErrorsCount) : undefined,
+      metricTone: 'default',
       testId: 'sidebar-nav-practice',
     },
   ];
@@ -113,7 +106,7 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* 4 Calm Primary Destinations */}
+      {/* 3 Calm Primary Destinations */}
       <nav
         aria-label="Navegação principal"
         data-testid="primary-sidebar-nav"
@@ -152,8 +145,10 @@ export function Sidebar({
               {item.metric && (
                 <span
                   className={`font-mono text-xs tabular-nums shrink-0 ${
-                    item.metricAccent
+                    item.metricTone === 'emerald'
                       ? 'text-emerald-700 dark:text-emerald-400'
+                      : item.metricTone === 'indigo'
+                      ? 'font-medium text-indigo-600 dark:text-indigo-400'
                       : 'text-[#8C867C] dark:text-[#6E7789]'
                   }`}
                 >
@@ -180,7 +175,10 @@ export function Sidebar({
               }`}
               aria-hidden="true"
             />
-            <span data-testid="streak-count" className="font-mono font-medium text-[#18181B] dark:text-[#F4F5F7]">
+            <span
+              data-testid="streak-count"
+              className="font-mono font-medium text-[#18181B] dark:text-[#F4F5F7]"
+            >
               {streak}
             </span>
             <span>ofensiva</span>

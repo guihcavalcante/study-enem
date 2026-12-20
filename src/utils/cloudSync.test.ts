@@ -4,10 +4,19 @@ import {
   isValidBlueprintId,
   makeSafeDocId,
   mergeAttempts,
+  mergeReviewRadar,
   mergeSavedErrors,
+  mergeTargetCourse,
+  mergeWeeklyFocus,
 } from './cloudSync';
 import { FALLBACK_ENEM_QUESTIONS } from '../data/fallbackQuestions';
-import type { AttemptRecord, SavedErrorEntry } from '../types/enem';
+import type {
+  AttemptRecord,
+  ReviewRadarEntry,
+  SavedErrorEntry,
+  TargetCourseConfig,
+  WeeklyFocusItem,
+} from '../types/enem';
 
 test('makeSafeDocId sanitizes untrusted characters and enforces 128-char blueprint limit', () => {
   const dirty = 'enem/2023$invalid!id '.repeat(10);
@@ -69,4 +78,72 @@ test('mergeSavedErrors deduplicates by question ID and prefers entries with full
   const merged = mergeSavedErrors([enrichedEntry], [baseEntry]);
   assert.equal(merged.length, 1);
   assert.equal(merged[0].diagnostic?.analise_erro, 'Distrator de extrapolação.');
+});
+
+test('mergeWeeklyFocus deduplicates by topicId, sorts newest first, and caps at 4 active items', () => {
+  const makeItem = (id: string, addedAt: number): WeeklyFocusItem => ({
+    topicId: id,
+    title: `Tópico ${id}`,
+    searchQuery: `Tópico ${id}`,
+    area: 'matematica',
+    subDisciplineLabel: 'Matemática',
+    highIncidence: true,
+    addedAt,
+  });
+
+  const merged = mergeWeeklyFocus(
+    [makeItem('t1', 100), makeItem('t2', 200), makeItem('t3', 300)],
+    [makeItem('t1', 150), makeItem('t4', 400), makeItem('t5', 500)]
+  );
+  assert.equal(merged.length, 4);
+  assert.deepEqual(
+    merged.map((m) => m.topicId),
+    ['t5', 't4', 't3', 't2']
+  );
+});
+
+test('mergeReviewRadar preserves the freshest study timestamp per topic', () => {
+  const older: ReviewRadarEntry = {
+    topicId: 'mat-pa',
+    title: 'Progressão Aritmética',
+    searchQuery: 'Progressão Aritmética',
+    area: 'matematica',
+    subDisciplineLabel: 'Matemática',
+    lastStudiedAt: 1000,
+    nextReviewAt: 2000,
+    cycleStage: 1,
+    intervalDays: 2,
+    lastAccuracy: null,
+    needsReinforcement: false,
+    reviewCount: 0,
+  };
+  const newer: ReviewRadarEntry = {
+    ...older,
+    lastStudiedAt: 5000,
+    nextReviewAt: 6000,
+    cycleStage: 2,
+    intervalDays: 7,
+    lastAccuracy: 80,
+    reviewCount: 1,
+  };
+
+  const merged = mergeReviewRadar([older], [newer]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].cycleStage, 2);
+  assert.equal(merged[0].lastAccuracy, 80);
+});
+
+test('mergeTargetCourse selects the most recently updated target course config', () => {
+  const localCfg: TargetCourseConfig = {
+    sisuProfile: 'medicina',
+    examDateIso: '2026-11-08',
+    updatedAt: 2000,
+  };
+  const cloudCfg: TargetCourseConfig = {
+    sisuProfile: 'direito',
+    examDateIso: '2026-11-08',
+    updatedAt: 1000,
+  };
+  assert.equal(mergeTargetCourse(localCfg, cloudCfg).sisuProfile, 'medicina');
+  assert.equal(mergeTargetCourse(cloudCfg, localCfg).sisuProfile, 'medicina');
 });

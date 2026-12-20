@@ -238,6 +238,105 @@ export interface SisuProfile {
   weights: Record<ConcreteDiscipline, number>;
 }
 
+export interface TargetCourseConfig {
+  sisuProfile: SisuProfileId;
+  manualPriorityArea?: ConcreteDiscipline | null;
+  examDateIso: string;
+  updatedAt: number;
+}
+
+export interface WeeklyFocusItem {
+  topicId: string;
+  title: string;
+  searchQuery: string;
+  area: ConcreteDiscipline;
+  subDisciplineLabel: string;
+  highIncidence: boolean;
+  addedAt: number;
+}
+
+export type ReviewCycleStage = 1 | 2 | 3;
+
+export interface ReviewRadarEntry {
+  topicId: string;
+  title: string;
+  searchQuery: string;
+  area: ConcreteDiscipline;
+  subDisciplineLabel: string;
+  lastStudiedAt: number;
+  nextReviewAt: number;
+  cycleStage: ReviewCycleStage;
+  intervalDays: number;
+  lastAccuracy: number | null;
+  needsReinforcement: boolean;
+  reviewCount: number;
+}
+
+export type LivingSessionMode = 'interleaved' | 'review';
+
+export interface LivingQuestionSlot {
+  year: number;
+  index: number;
+  area: ConcreteDiscipline;
+  nivel_tri: TriLevel;
+  habilidade_inep: string;
+  assuntos: string[];
+  sourceTopicId: string;
+  sourceTopicTitle: string;
+  sourceArea: ConcreteDiscipline;
+  sourceSubDisciplineLabel: string;
+  sourceSearchQuery: string;
+}
+
+export interface LivingSessionConfig {
+  mode: LivingSessionMode;
+  title: string;
+  subtitle: string;
+  hideTopicBeforeSubmit: boolean;
+  topics: Array<{
+    topicId: string;
+    title: string;
+    searchQuery: string;
+    area: ConcreteDiscipline;
+    subDisciplineLabel: string;
+  }>;
+  targetCount: number;
+  nonce: number;
+}
+
+export interface SessionTopicBreakdown {
+  topicId: string;
+  title: string;
+  area: ConcreteDiscipline;
+  total: number;
+  correct: number;
+  accuracyPercent: number;
+  needsReinforcement: boolean;
+  nextIntervalDays: number;
+}
+
+export interface RoutineWeekPlan {
+  weekNumber: number;
+  weekIndex: number;
+  phase: 'essencial' | 'aprofundamento';
+  phaseLabel: string;
+  dateRangeLabel: string;
+  topics: SyllabusTopic[];
+  completedCount: number;
+  totalCount: number;
+  isCompleted: boolean;
+}
+
+export interface GeneratedEnemRoutine {
+  weeks: RoutineWeekPlan[];
+  totalWeeks: number;
+  weeksUntilEnem: number;
+  daysUntilEnem: number;
+  topicsPerWeek: number;
+  prioritySummary: string;
+  priorityAreas: ConcreteDiscipline[];
+}
+
 export interface ScheduleConfig {
   sisuProfile: SisuProfileId;
   availableDays: WeekdayIndex[];

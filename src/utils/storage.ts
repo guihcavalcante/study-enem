@@ -2,7 +2,10 @@ import type {
   AttemptRecord,
   MasteredTopicEntry,
   QuestionClassification,
+  ReviewRadarEntry,
   SavedErrorEntry,
+  TargetCourseConfig,
+  WeeklyFocusItem,
 } from '../types/enem';
 
 const ERRORS_STORAGE_KEY = 'enem_master_ai_caderno_erros_v1';
@@ -123,6 +126,10 @@ export function clearSessionAccessMode(): void {
 const SYLLABUS_CHECKED_STORAGE_KEY = 'enem_master_ai_syllabus_checked_v1';
 const SYLLABUS_DISMISSED_STORAGE_KEY = 'enem_master_ai_syllabus_dismissed_v1';
 const SCHEDULE_CONFIG_STORAGE_KEY = 'enem_master_ai_schedule_config_v1';
+const TARGET_COURSE_STORAGE_KEY = 'enem_master_ai_target_course_v1';
+const WEEKLY_FOCUS_STORAGE_KEY = 'enem_master_ai_weekly_focus_v1';
+const REVIEW_RADAR_STORAGE_KEY = 'enem_master_ai_review_radar_v1';
+const ROUTINE_WEEK_INDEX_STORAGE_KEY = 'enem_master_ai_routine_week_v1';
 
 export function loadSyllabusCheckedIds(): string[] {
   try {
@@ -161,6 +168,127 @@ export function loadSyllabusDismissedIds(): string[] {
 export function saveSyllabusDismissedIds(ids: readonly string[]): void {
   try {
     window.localStorage.setItem(SYLLABUS_DISMISSED_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadTargetCourseConfig(fallback: TargetCourseConfig): TargetCourseConfig {
+  try {
+    const raw = window.localStorage.getItem(TARGET_COURSE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<TargetCourseConfig>;
+      if (parsed && typeof parsed === 'object') {
+        const validManualArea =
+          parsed.manualPriorityArea === 'matematica' ||
+          parsed.manualPriorityArea === 'ciencias-natureza' ||
+          parsed.manualPriorityArea === 'ciencias-humanas' ||
+          parsed.manualPriorityArea === 'linguagens'
+            ? parsed.manualPriorityArea
+            : null;
+        return {
+          sisuProfile: parsed.sisuProfile ?? fallback.sisuProfile,
+          manualPriorityArea: validManualArea,
+          examDateIso:
+            typeof parsed.examDateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.examDateIso)
+              ? parsed.examDateIso
+              : fallback.examDateIso,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : fallback.updatedAt,
+        };
+      }
+    }
+    // Migração suave do curso alvo / data salvos anteriormente
+    const legacyRaw = window.localStorage.getItem(SCHEDULE_CONFIG_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as Partial<TargetCourseConfig>;
+      if (legacy && typeof legacy === 'object') {
+        return {
+          sisuProfile: legacy.sisuProfile ?? fallback.sisuProfile,
+          examDateIso:
+            typeof legacy.examDateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(legacy.examDateIso)
+              ? legacy.examDateIso
+              : fallback.examDateIso,
+          updatedAt: fallback.updatedAt,
+        };
+      }
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveTargetCourseConfig(config: TargetCourseConfig): void {
+  try {
+    window.localStorage.setItem(TARGET_COURSE_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadWeeklyFocus(): WeeklyFocusItem[] {
+  try {
+    const raw = window.localStorage.getItem(WEEKLY_FOCUS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as WeeklyFocusItem[])
+      .filter((item) => item && typeof item.topicId === 'string' && typeof item.title === 'string')
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+export function saveWeeklyFocusToStorage(items: readonly WeeklyFocusItem[]): void {
+  try {
+    window.localStorage.setItem(WEEKLY_FOCUS_STORAGE_KEY, JSON.stringify(items.slice(0, 4)));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadReviewRadar(): ReviewRadarEntry[] {
+  try {
+    const raw = window.localStorage.getItem(REVIEW_RADAR_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as ReviewRadarEntry[]).filter(
+      (entry) =>
+        entry &&
+        typeof entry.topicId === 'string' &&
+        typeof entry.title === 'string' &&
+        typeof entry.nextReviewAt === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveReviewRadarToStorage(entries: readonly ReviewRadarEntry[]): void {
+  try {
+    window.localStorage.setItem(REVIEW_RADAR_STORAGE_KEY, JSON.stringify(entries.slice(0, 150)));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadRoutineWeekIndex(): number {
+  try {
+    const raw = window.localStorage.getItem(ROUTINE_WEEK_INDEX_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveRoutineWeekIndex(weekIndex: number): void {
+  try {
+    const safe = Math.max(0, Math.floor(weekIndex));
+    window.localStorage.setItem(ROUTINE_WEEK_INDEX_STORAGE_KEY, String(safe));
   } catch {
     // Ignora quota exceeded
   }

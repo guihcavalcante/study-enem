@@ -15,12 +15,12 @@ interface TopBarProps {
 }
 
 const SECTION_PATH_MAP: Record<ActiveView, { group: string | null; title: string }> = {
-  schedule: { group: null, title: 'Hoje' },
-  syllabus: { group: null, title: 'Edital & Incidência' },
-  learn: { group: null, title: 'Estudar' },
-  topic: { group: 'Praticar', title: 'Por Assunto' },
-  exam: { group: 'Praticar', title: 'Simulado Oficial' },
-  notebook: { group: 'Praticar', title: 'Caderno de Erros' },
+  schedule: { group: null, title: 'Minha Rotina' },
+  syllabus: { group: null, title: 'Edital Completo' },
+  learn: { group: 'Minha Rotina', title: 'Aprender Teoria' },
+  exam: { group: 'Simulados & Erros', title: 'Simulado Oficial' },
+  notebook: { group: 'Simulados & Erros', title: 'Caderno de Erros' },
+  topic: { group: 'Simulados & Erros', title: 'Por Assunto' },
 };
 
 export function TopBar({

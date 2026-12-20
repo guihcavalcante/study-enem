@@ -19,10 +19,17 @@ import type {
   DiagnosticFeedback,
   EnemAlternative,
   MasteredTopicEntry,
+  ReviewCycleStage,
+  ReviewRadarEntry,
   SavedErrorEntry,
+  SisuProfileId,
+  TargetCourseConfig,
   TriLevel,
+  WeeklyFocusItem,
 } from '../types/enem';
 import { makeMasteryTopicKey } from './masteryEngine';
+import { MAX_WEEKLY_FOCUS_TOPICS } from './learningCycleEngine';
+import { getDefaultEnemExamDateIso } from './scheduleEngine';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -134,6 +141,215 @@ export function mergeMasteredTopics(
   }
 
   return Array.from(byKey.values()).sort((a, b) => b.masteredAt - a.masteredAt);
+}
+
+/**
+ * Mescla o Foco da Semana local e da nuvem, deduplicando por topicId e limitando a 4 ativos.
+ */
+export function mergeWeeklyFocus(
+  localItems: WeeklyFocusItem[],
+  cloudItems: WeeklyFocusItem[]
+): WeeklyFocusItem[] {
+  const byId = new Map<string, WeeklyFocusItem>();
+  for (const raw of [...cloudItems, ...localItems]) {
+    const id = makeSafeDocId(raw.topicId);
+    const normalized: WeeklyFocusItem = { ...raw, topicId: id };
+    const existing = byId.get(id);
+    if (!existing || normalized.addedAt > existing.addedAt) {
+      byId.set(id, normalized);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.addedAt - a.addedAt)
+    .slice(0, MAX_WEEKLY_FOCUS_TOPICS);
+}
+
+/**
+ * Mescla o Radar de Revisão preservando o registro mais recente (lastStudiedAt / reviewCount) por tópico.
+ */
+export function mergeReviewRadar(
+  localEntries: ReviewRadarEntry[],
+  cloudEntries: ReviewRadarEntry[]
+): ReviewRadarEntry[] {
+  const byId = new Map<string, ReviewRadarEntry>();
+  for (const raw of [...cloudEntries, ...localEntries]) {
+    const id = makeSafeDocId(raw.topicId);
+    const normalized: ReviewRadarEntry = { ...raw, topicId: id };
+    const existing = byId.get(id);
+    if (!existing) {
+      byId.set(id, normalized);
+      continue;
+    }
+    if (
+      normalized.lastStudiedAt > existing.lastStudiedAt ||
+      (normalized.lastStudiedAt === existing.lastStudiedAt &&
+        normalized.reviewCount > existing.reviewCount)
+    ) {
+      byId.set(id, normalized);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.nextReviewAt - b.nextReviewAt);
+}
+
+/**
+ * Mescla a configuração de Curso Alvo preservando a atualização mais recente.
+ */
+export function mergeTargetCourse(
+  localConfig: TargetCourseConfig,
+  cloudConfig: TargetCourseConfig | null
+): TargetCourseConfig {
+  if (!cloudConfig) return localConfig;
+  const localUpdated = typeof localConfig.updatedAt === 'number' ? localConfig.updatedAt : 0;
+  const cloudUpdated = typeof cloudConfig.updatedAt === 'number' ? cloudConfig.updatedAt : 0;
+  return cloudUpdated > localUpdated ? cloudConfig : localConfig;
+}
+
+export function buildWeeklyFocusFirestorePayload(uid: string, item: WeeklyFocusItem) {
+  const topicId = makeSafeDocId(item.topicId);
+  return {
+    uid: makeSafeDocId(uid),
+    topicId,
+    title: clampString(item.title, 160) || 'Assunto ENEM',
+    searchQuery: clampString(item.searchQuery || item.title, 160) || 'Assunto ENEM',
+    area: item.area,
+    subDisciplineLabel: clampString(item.subDisciplineLabel, 120) || 'ENEM',
+    highIncidence: Boolean(item.highIncidence),
+    addedAt: Math.max(1, Math.floor(item.addedAt || Date.now())),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function hydrateWeeklyFocusFromFirestore(
+  docId: string,
+  data: Record<string, unknown>
+): WeeklyFocusItem {
+  return {
+    topicId: typeof data.topicId === 'string' && data.topicId ? data.topicId : docId,
+    title: typeof data.title === 'string' && data.title ? data.title : docId,
+    searchQuery:
+      typeof data.searchQuery === 'string' && data.searchQuery
+        ? data.searchQuery
+        : typeof data.title === 'string'
+        ? data.title
+        : docId,
+    area: (String(data.area ?? 'matematica') as ConcreteDiscipline),
+    subDisciplineLabel:
+      typeof data.subDisciplineLabel === 'string' && data.subDisciplineLabel
+        ? data.subDisciplineLabel
+        : 'ENEM',
+    highIncidence: Boolean(data.highIncidence),
+    addedAt: typeof data.addedAt === 'number' && data.addedAt > 0 ? data.addedAt : Date.now(),
+  };
+}
+
+export function buildReviewRadarFirestorePayload(uid: string, entry: ReviewRadarEntry) {
+  const topicId = makeSafeDocId(entry.topicId);
+  const clampedStage: ReviewCycleStage =
+    entry.cycleStage === 3 ? 3 : entry.cycleStage === 2 ? 2 : 1;
+  const normalizedAccuracy =
+    entry.lastAccuracy === null || typeof entry.lastAccuracy !== 'number'
+      ? -1
+      : Math.max(0, Math.min(100, Math.round(entry.lastAccuracy)));
+
+  return {
+    uid: makeSafeDocId(uid),
+    topicId,
+    title: clampString(entry.title, 160) || 'Assunto ENEM',
+    searchQuery: clampString(entry.searchQuery || entry.title, 160) || 'Assunto ENEM',
+    area: entry.area,
+    subDisciplineLabel: clampString(entry.subDisciplineLabel, 120) || 'ENEM',
+    lastStudiedAt: Math.max(1, Math.floor(entry.lastStudiedAt || Date.now())),
+    nextReviewAt: Math.max(1, Math.floor(entry.nextReviewAt || Date.now())),
+    cycleStage: clampedStage,
+    intervalDays: Math.max(1, Math.min(30, Math.floor(entry.intervalDays || 2))),
+    lastAccuracy: normalizedAccuracy,
+    needsReinforcement: Boolean(entry.needsReinforcement),
+    reviewCount: Math.max(0, Math.min(5000, Math.floor(entry.reviewCount || 0))),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function hydrateReviewRadarFromFirestore(
+  docId: string,
+  data: Record<string, unknown>
+): ReviewRadarEntry {
+  const rawStage = Number(data.cycleStage ?? 1);
+  const cycleStage: ReviewCycleStage = rawStage === 3 ? 3 : rawStage === 2 ? 2 : 1;
+  const rawAcc = typeof data.lastAccuracy === 'number' ? data.lastAccuracy : -1;
+  return {
+    topicId: typeof data.topicId === 'string' && data.topicId ? data.topicId : docId,
+    title: typeof data.title === 'string' && data.title ? data.title : docId,
+    searchQuery:
+      typeof data.searchQuery === 'string' && data.searchQuery
+        ? data.searchQuery
+        : typeof data.title === 'string'
+        ? data.title
+        : docId,
+    area: (String(data.area ?? 'matematica') as ConcreteDiscipline),
+    subDisciplineLabel:
+      typeof data.subDisciplineLabel === 'string' && data.subDisciplineLabel
+        ? data.subDisciplineLabel
+        : 'ENEM',
+    lastStudiedAt:
+      typeof data.lastStudiedAt === 'number' && data.lastStudiedAt > 0
+        ? data.lastStudiedAt
+        : Date.now(),
+    nextReviewAt:
+      typeof data.nextReviewAt === 'number' && data.nextReviewAt > 0
+        ? data.nextReviewAt
+        : Date.now(),
+    cycleStage,
+    intervalDays:
+      typeof data.intervalDays === 'number' && data.intervalDays >= 1 ? data.intervalDays : 2,
+    lastAccuracy: rawAcc >= 0 && rawAcc <= 100 ? rawAcc : null,
+    needsReinforcement: Boolean(data.needsReinforcement),
+    reviewCount: typeof data.reviewCount === 'number' && data.reviewCount >= 0 ? data.reviewCount : 0,
+  };
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VALID_SISU_PROFILES = new Set<SisuProfileId>([
+  'medicina',
+  'engenharias',
+  'direito',
+  'negocios',
+  'geral',
+]);
+
+export function buildStudyPreferenceFirestorePayload(uid: string, config: TargetCourseConfig) {
+  const profile: SisuProfileId = VALID_SISU_PROFILES.has(config.sisuProfile)
+    ? config.sisuProfile
+    : 'geral';
+  const examDateIso = ISO_DATE_RE.test(config.examDateIso)
+    ? config.examDateIso
+    : getDefaultEnemExamDateIso();
+
+  return {
+    uid: makeSafeDocId(uid),
+    sisuProfile: profile,
+    examDateIso,
+    updatedAtClient: Math.max(1, Math.floor(config.updatedAt || Date.now())),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function hydrateStudyPreferenceFromFirestore(
+  data: Record<string, unknown>
+): TargetCourseConfig {
+  const rawProfile = String(data.sisuProfile ?? 'geral') as SisuProfileId;
+  const sisuProfile: SisuProfileId = VALID_SISU_PROFILES.has(rawProfile) ? rawProfile : 'geral';
+  const rawDate = typeof data.examDateIso === 'string' ? data.examDateIso : '';
+  return {
+    sisuProfile,
+    examDateIso: ISO_DATE_RE.test(rawDate) ? rawDate : getDefaultEnemExamDateIso(),
+    updatedAt:
+      typeof data.updatedAtClient === 'number' && data.updatedAtClient > 0
+        ? data.updatedAtClient
+        : Date.now(),
+  };
 }
 
 /**
@@ -353,6 +569,9 @@ export interface CloudSyncResult {
   attempts: AttemptRecord[];
   savedErrors: SavedErrorEntry[];
   masteredTopics: MasteredTopicEntry[];
+  weeklyFocus: WeeklyFocusItem[];
+  reviewRadar: ReviewRadarEntry[];
+  targetCourse: TargetCourseConfig;
   uploadedAttempts: number;
   uploadedErrors: number;
   uploadedMasteredTopics: number;
@@ -361,7 +580,7 @@ export interface CloudSyncResult {
 /**
  * Sincronização bidirecional automática ao fazer login/cadastro:
  * 1. Garante o documento raiz /users/{uid}.
- * 2. Baixa tentativas, caderno de erros e assuntos dominados da nuvem.
+ * 2. Baixa tentativas, caderno de erros, assuntos dominados, foco da semana, radar de revisão e curso alvo.
  * 3. Mescla com o LocalStorage e envia os itens locais ausentes para o Firestore.
  */
 export async function syncLocalAndCloudProgress(
@@ -369,7 +588,14 @@ export async function syncLocalAndCloudProgress(
   displayName: string,
   localAttempts: AttemptRecord[],
   localErrors: SavedErrorEntry[],
-  localMasteredTopics: MasteredTopicEntry[] = []
+  localMasteredTopics: MasteredTopicEntry[] = [],
+  localWeeklyFocus: WeeklyFocusItem[] = [],
+  localReviewRadar: ReviewRadarEntry[] = [],
+  localTargetCourse: TargetCourseConfig = {
+    sisuProfile: 'geral',
+    examDateIso: getDefaultEnemExamDateIso(),
+    updatedAt: 1,
+  }
 ): Promise<CloudSyncResult> {
   const safeUid = makeSafeDocId(uid);
   await ensureUserProfile(safeUid, displayName);
@@ -430,11 +656,53 @@ export async function syncLocalAndCloudProgress(
     handleFirestoreError(error, OperationType.LIST, masteredPath);
   }
 
+  const focusPath = `users/${safeUid}/weeklyFocus`;
+  let cloudFocus: WeeklyFocusItem[] = [];
+  const cloudFocusMap = new Map<string, WeeklyFocusItem>();
+  try {
+    const q = query(collection(db, 'users', safeUid, 'weeklyFocus'), where('uid', '==', safeUid));
+    const snap = await getDocs(q);
+    cloudFocus = snap.docs.map((d) => {
+      const hydrated = hydrateWeeklyFocusFromFirestore(d.id, d.data());
+      cloudFocusMap.set(d.id, hydrated);
+      return hydrated;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, focusPath);
+  }
+
+  const radarPath = `users/${safeUid}/reviewRadar`;
+  let cloudRadar: ReviewRadarEntry[] = [];
+  const cloudRadarMap = new Map<string, ReviewRadarEntry>();
+  try {
+    const q = query(collection(db, 'users', safeUid, 'reviewRadar'), where('uid', '==', safeUid));
+    const snap = await getDocs(q);
+    cloudRadar = snap.docs.map((d) => {
+      const hydrated = hydrateReviewRadarFromFirestore(d.id, d.data());
+      cloudRadarMap.set(d.id, hydrated);
+      return hydrated;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, radarPath);
+  }
+
+  const prefPath = `users/${safeUid}/preferences/study`;
+  let cloudTargetCourse: TargetCourseConfig | null = null;
+  try {
+    const snap = await getDoc(doc(db, 'users', safeUid, 'preferences', 'study'));
+    if (snap.exists()) {
+      cloudTargetCourse = hydrateStudyPreferenceFromFirestore(snap.data());
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, prefPath);
+  }
+
   // Envia para o Firestore tudo que existia apenas no LocalStorage (Modo Convidado -> Nuvem)
   const batch = writeBatch(db);
   let uploadedAttempts = 0;
   let uploadedErrors = 0;
   let uploadedMasteredTopics = 0;
+  let uploadedCycleItems = 0;
 
   for (const attempt of localAttempts.slice(-150)) {
     const docId = makeAttemptDocId(attempt);
@@ -498,7 +766,72 @@ export async function syncLocalAndCloudProgress(
     }
   }
 
-  if (uploadedAttempts > 0 || uploadedErrors > 0 || uploadedMasteredTopics > 0) {
+  const mergedFocus = mergeWeeklyFocus(localWeeklyFocus, cloudFocus);
+  for (const focusItem of mergedFocus) {
+    const docId = makeSafeDocId(focusItem.topicId);
+    if (!cloudFocusMap.has(docId)) {
+      batch.set(
+        doc(db, 'users', safeUid, 'weeklyFocus', docId),
+        buildWeeklyFocusFirestorePayload(safeUid, focusItem)
+      );
+      uploadedCycleItems += 1;
+    }
+  }
+
+  const mergedRadar = mergeReviewRadar(localReviewRadar, cloudRadar);
+  for (const radarEntry of mergedRadar.slice(0, 120)) {
+    const docId = makeSafeDocId(radarEntry.topicId);
+    const existingCloud = cloudRadarMap.get(docId);
+    if (!existingCloud) {
+      batch.set(
+        doc(db, 'users', safeUid, 'reviewRadar', docId),
+        buildReviewRadarFirestorePayload(safeUid, radarEntry)
+      );
+      uploadedCycleItems += 1;
+    } else if (radarEntry.lastStudiedAt > existingCloud.lastStudiedAt) {
+      const payload = buildReviewRadarFirestorePayload(safeUid, radarEntry);
+      batch.update(doc(db, 'users', safeUid, 'reviewRadar', docId), {
+        title: payload.title,
+        searchQuery: payload.searchQuery,
+        area: payload.area,
+        subDisciplineLabel: payload.subDisciplineLabel,
+        lastStudiedAt: payload.lastStudiedAt,
+        nextReviewAt: payload.nextReviewAt,
+        cycleStage: payload.cycleStage,
+        intervalDays: payload.intervalDays,
+        lastAccuracy: payload.lastAccuracy,
+        needsReinforcement: payload.needsReinforcement,
+        reviewCount: payload.reviewCount,
+        updatedAt: serverTimestamp(),
+      });
+      uploadedCycleItems += 1;
+    }
+  }
+
+  const mergedTargetCourse = mergeTargetCourse(localTargetCourse, cloudTargetCourse);
+  if (!cloudTargetCourse) {
+    batch.set(
+      doc(db, 'users', safeUid, 'preferences', 'study'),
+      buildStudyPreferenceFirestorePayload(safeUid, mergedTargetCourse)
+    );
+    uploadedCycleItems += 1;
+  } else if ((localTargetCourse.updatedAt ?? 0) > (cloudTargetCourse.updatedAt ?? 0)) {
+    const payload = buildStudyPreferenceFirestorePayload(safeUid, mergedTargetCourse);
+    batch.update(doc(db, 'users', safeUid, 'preferences', 'study'), {
+      sisuProfile: payload.sisuProfile,
+      examDateIso: payload.examDateIso,
+      updatedAtClient: payload.updatedAtClient,
+      updatedAt: serverTimestamp(),
+    });
+    uploadedCycleItems += 1;
+  }
+
+  if (
+    uploadedAttempts > 0 ||
+    uploadedErrors > 0 ||
+    uploadedMasteredTopics > 0 ||
+    uploadedCycleItems > 0
+  ) {
     try {
       await batch.commit();
     } catch (error) {
@@ -510,6 +843,9 @@ export async function syncLocalAndCloudProgress(
     attempts: mergeAttempts(localAttempts, cloudAttempts),
     savedErrors: mergeSavedErrors(localErrors, cloudErrors),
     masteredTopics: mergeMasteredTopics(localMasteredTopics, cloudMastered),
+    weeklyFocus: mergedFocus,
+    reviewRadar: mergedRadar,
+    targetCourse: mergedTargetCourse,
     uploadedAttempts,
     uploadedErrors,
     uploadedMasteredTopics,
@@ -610,6 +946,102 @@ export async function upsertMasteredTopicToCloud(
         feynmanCompleted: Boolean(prev?.feynmanCompleted) || Boolean(entry.feynmanCompleted),
         feynmanSolid: Boolean(prev?.feynmanSolid) || Boolean(entry.feynmanSolid),
         masteredAt: Math.max(1, Math.floor(entry.masteredAt || Date.now())),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function upsertWeeklyFocusToCloud(uid: string, item: WeeklyFocusItem): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeSafeDocId(item.topicId);
+  const path = `users/${safeUid}/weeklyFocus/${docId}`;
+  const ref = doc(db, 'users', safeUid, 'weeklyFocus', docId);
+  try {
+    const snap = await getDoc(ref);
+    const payload = buildWeeklyFocusFirestorePayload(safeUid, item);
+    if (!snap.exists()) {
+      await setDoc(ref, payload);
+    } else {
+      await updateDoc(ref, {
+        title: payload.title,
+        searchQuery: payload.searchQuery,
+        area: payload.area,
+        subDisciplineLabel: payload.subDisciplineLabel,
+        highIncidence: payload.highIncidence,
+        addedAt: payload.addedAt,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteWeeklyFocusFromCloud(uid: string, topicId: string): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeSafeDocId(topicId);
+  const path = `users/${safeUid}/weeklyFocus/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'users', safeUid, 'weeklyFocus', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertReviewRadarToCloud(
+  uid: string,
+  entry: ReviewRadarEntry
+): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeSafeDocId(entry.topicId);
+  const path = `users/${safeUid}/reviewRadar/${docId}`;
+  const ref = doc(db, 'users', safeUid, 'reviewRadar', docId);
+  try {
+    const snap = await getDoc(ref);
+    const payload = buildReviewRadarFirestorePayload(safeUid, entry);
+    if (!snap.exists()) {
+      await setDoc(ref, payload);
+    } else {
+      await updateDoc(ref, {
+        title: payload.title,
+        searchQuery: payload.searchQuery,
+        area: payload.area,
+        subDisciplineLabel: payload.subDisciplineLabel,
+        lastStudiedAt: payload.lastStudiedAt,
+        nextReviewAt: payload.nextReviewAt,
+        cycleStage: payload.cycleStage,
+        intervalDays: payload.intervalDays,
+        lastAccuracy: payload.lastAccuracy,
+        needsReinforcement: payload.needsReinforcement,
+        reviewCount: payload.reviewCount,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveTargetCourseToCloud(
+  uid: string,
+  config: TargetCourseConfig
+): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const path = `users/${safeUid}/preferences/study`;
+  const ref = doc(db, 'users', safeUid, 'preferences', 'study');
+  try {
+    const snap = await getDoc(ref);
+    const payload = buildStudyPreferenceFirestorePayload(safeUid, config);
+    if (!snap.exists()) {
+      await setDoc(ref, payload);
+    } else {
+      await updateDoc(ref, {
+        sisuProfile: payload.sisuProfile,
+        examDateIso: payload.examDateIso,
+        updatedAtClient: payload.updatedAtClient,
         updatedAt: serverTimestamp(),
       });
     }
