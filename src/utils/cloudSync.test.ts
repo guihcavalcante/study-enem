@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  hydrateGradedEssayFromFirestore,
   isValidBlueprintId,
   makeSafeDocId,
   mergeAttempts,
+  mergeGradedEssays,
   mergeReviewRadar,
   mergeSavedErrors,
   mergeTargetCourse,
@@ -12,6 +14,7 @@ import {
 import { FALLBACK_ENEM_QUESTIONS } from '../data/fallbackQuestions';
 import type {
   AttemptRecord,
+  GradedEssayEntry,
   ReviewRadarEntry,
   SavedErrorEntry,
   TargetCourseConfig,
@@ -146,4 +149,43 @@ test('mergeTargetCourse selects the most recently updated target course config',
   };
   assert.equal(mergeTargetCourse(localCfg, cloudCfg).sisuProfile, 'medicina');
   assert.equal(mergeTargetCourse(cloudCfg, localCfg).sisuProfile, 'medicina');
+});
+
+test('mergeGradedEssays deduplicates by id and hydrateGradedEssayFromFirestore restores valid INEP scores', () => {
+  const hydrated = hydrateGradedEssayFromFirestore('essay_1', {
+    proposalId: 'inep-2023-trabalho-cuidado',
+    theme: 'Trabalho de cuidado no Brasil',
+    essayTitle: 'Cuidado Invisível',
+    axisLabel: 'Sociedade & Desigualdade',
+    mode: 'guided',
+    essayText: 'Parágrafo completo da redação.',
+    wordCount: 240,
+    estimatedLines: 25,
+    generalSummary: 'Excelente progressão.',
+    competencies: [
+      { id: 'C1', score: 160, acertos: 'Bom domínio.', comoChegar200: 'Revisar vírgulas.' },
+      { id: 'C2', score: 200, acertos: 'Ótimo repertório.', comoChegar200: 'Manter.' },
+      { id: 'C3', score: 200, acertos: 'Projeto sólido.', comoChegar200: 'Manter.' },
+      { id: 'C4', score: 160, acertos: 'Bons conectivos.', comoChegar200: 'Variar operadores.' },
+      { id: 'C5', score: 200, acertos: '5 elementos completos.', comoChegar200: 'Manter.' },
+    ],
+    rewrites: [
+      {
+        trechoOriginal: 'Isso é muito ruim.',
+        versaoElevada: 'Tal cenário aprofunda a vulnerabilidade social.',
+        motivo: 'Eleva o registro formal (C1).',
+      },
+    ],
+    gradedAt: 5000,
+  });
+
+  assert.equal(hydrated.correction.totalScore, 920);
+  assert.equal(hydrated.correction.rewrites.length, 1);
+
+  const older: GradedEssayEntry = { ...hydrated, gradedAt: 2000 };
+  const second: GradedEssayEntry = { ...hydrated, id: 'essay_2', gradedAt: 8000 };
+  const merged = mergeGradedEssays([older, second], [hydrated]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 'essay_2');
+  assert.equal(merged[1].gradedAt, 5000);
 });

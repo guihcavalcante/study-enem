@@ -26,7 +26,7 @@ export interface QuestionClassification {
   classifiedBy?: 'gemini' | 'baseline';
 }
 
-export type ActiveView = 'syllabus' | 'schedule' | 'learn' | 'topic' | 'exam' | 'notebook';
+export type ActiveView = 'syllabus' | 'schedule' | 'essay' | 'learn' | 'topic' | 'exam' | 'notebook';
 export type PracticeView = 'topic' | 'exam' | 'notebook';
 
 export type QuestionOrigin = 'official-api' | 'official-fallback';
@@ -379,4 +379,116 @@ export interface GeneratedWeeklySchedule {
   pendingTopicsCount: number;
   highIncidencePendingCount: number;
   estimatedWeeksToFinishHighIncidence: number;
+}
+
+export type EssayAxisId =
+  | 'tecnologia-midia'
+  | 'educacao-cultura'
+  | 'meio-ambiente'
+  | 'sociedade-desigualdade'
+  | 'saude-bem-estar'
+  | 'cidadania-estado';
+
+export type EssayWritingMode = 'guided' | 'free';
+
+export type EssayConnectorStage =
+  | 'introducao'
+  | 'desenvolvimento1'
+  | 'desenvolvimento2'
+  | 'conclusao';
+
+export type C5ElementId = 'agente' | 'acao' | 'meio' | 'efeito' | 'detalhamento';
+
+export interface EssayMotivatingText {
+  label: string;
+  source: string;
+  excerpt: string;
+}
+
+export interface EssayProposal {
+  id: string;
+  title: string;
+  axis: EssayAxisId;
+  axisLabel: string;
+  originTag: string;
+  guidingNote: string;
+  motivatingTexts: EssayMotivatingText[];
+}
+
+export interface EssayConnectorItem {
+  text: string;
+  hint: string;
+}
+
+export interface EssayRepertoireItem {
+  id: string;
+  authorOrWork: string;
+  category: 'Filosofia' | 'Sociologia' | 'Constituição' | 'Literatura' | 'História' | 'Cinema & Cultura';
+  axis: EssayAxisId;
+  summary: string;
+  howToApply: string;
+}
+
+export interface C5ElementGuide {
+  id: C5ElementId;
+  label: string;
+  question: string;
+  example: string;
+}
+
+export interface GuidedEssayDraft {
+  intro: string;
+  dev1: string;
+  dev2: string;
+  conclusion: string;
+  c5Checklist: Record<C5ElementId, boolean>;
+}
+
+export interface PersistedEssayDraft {
+  selectedProposalId: string; // proposal id or 'custom'
+  customTheme: string;
+  essayTitle: string;
+  mode: EssayWritingMode;
+  guided: GuidedEssayDraft;
+  freeText: string;
+  updatedAt: number;
+}
+
+export type InepCompetencyId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
+export type InepCompetencyScore = 0 | 40 | 80 | 120 | 160 | 200;
+
+export interface InepCompetencyFeedback {
+  id: InepCompetencyId;
+  title: string;
+  score: InepCompetencyScore;
+  acertos: string;
+  comoChegar200: string;
+}
+
+export interface EssaySurgicalRewrite {
+  trechoOriginal: string;
+  versaoElevada: string;
+  motivo: string;
+}
+
+export interface EssayCorrectionResult {
+  totalScore: number;
+  generalSummary: string;
+  competencies: InepCompetencyFeedback[];
+  rewrites: EssaySurgicalRewrite[];
+  modelUsed?: string;
+}
+
+export interface GradedEssayEntry {
+  id: string;
+  proposalId: string;
+  theme: string;
+  essayTitle: string;
+  axisLabel: string;
+  mode: EssayWritingMode;
+  essayText: string;
+  wordCount: number;
+  estimatedLines: number;
+  gradedAt: number;
+  correction: EssayCorrectionResult;
 }

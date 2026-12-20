@@ -28,6 +28,7 @@ import {
   saveSharedLessonToFirestore,
   writeCachedDiagnosisLocal,
 } from './sharedCache';
+import { normalizeEssayCorrection } from './essayEngine';
 import type {
   AlternativeLetter,
   ConcreteDiscipline,
@@ -36,6 +37,7 @@ import type {
   EnemAlternative,
   EnemExamSummary,
   EnemQuestion,
+  EssayCorrectionResult,
   FeynmanEvaluation,
   MasteryTrail,
   QuestionClassification,
@@ -1562,6 +1564,110 @@ Retorne estritamente em JSON:
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
     return normalizeFeynmanEvaluation(parsed);
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
+/**
+ * Correção Oficial de Redação ENEM nas 5 Competências do INEP via Gemini.
+ * Prioriza `gemini-3.1-flash-lite` com fallback automático para `gemini-3.8-flash`
+ * usando `responseSchema` em JSON estrito.
+ */
+export async function gradeEssayWithGemini(params: {
+  theme: string;
+  essayTitle?: string;
+  essayText: string;
+  motivatingSummary?: string;
+}): Promise<EssayCorrectionResult> {
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" no topo para informar sua chave e corrigir a redação.'
+    );
+  }
+
+  const trimmedTheme = params.theme.trim();
+  const trimmedEssay = params.essayText.trim();
+  const trimmedTitle = params.essayTitle?.trim() ?? '';
+
+  const prompt = `Você é uma banca examinadora oficial de correção da Redação do ENEM (INEP).
+Avalie rigorosamente, mas de forma clara, didática e motivadora, a redação dissertativo-argumentativa abaixo segundo a grade oficial das 5 Competências do INEP.
+
+TEMA PROPOSTO:
+"${trimmedTheme}"
+${params.motivatingSummary ? `\nSÍNTESE DOS TEXTOS MOTIVADORES:\n${params.motivatingSummary}\n` : ''}
+${trimmedTitle ? `TÍTULO ESCOLHIDO PELO ESTUDANTE: "${trimmedTitle}"\n` : ''}
+REDAÇÃO DO ESTUDANTE:
+"""
+${trimmedEssay}
+"""
+
+REGRAS ESTRITAS DA BANCA INEP:
+1. Cada competência (C1, C2, C3, C4, C5) deve receber EXATAMENTE uma destas notas: 0, 40, 80, 120, 160 ou 200.
+2. C1: Domínio da norma culta escrita (ortografia, acentuação, crase, concordância, regência, pontuação e sintaxe).
+3. C2: Compreensão integral do tema (sem tangenciamento), estrutura dissertativo-argumentativa e uso produtivo de repertório sociocultural legitimado.
+4. C3: Projeto de texto estratégico, defesa de tese consistente, desenvolvimento dos argumentos (causas/consequências) sem lacunas.
+5. C4: Coesão textual (operadores argumentativos entre parágrafos e entre períodos, retomada referencial sem repetições excessivas).
+6. C5: Proposta de intervenção respeitando os direitos humanos com os 5 elementos completos e articulados: Agente, Ação, Meio/Modo, Efeito/Finalidade e Detalhamento.
+7. Em cada competência, forneça:
+   - acertos: 1 a 2 frases objetivas citando o que o aluno já executou bem (seja específico ao texto).
+   - comoChegar200: 1 a 2 frases práticas dizendo exatamente o que ajustar ou acrescentar para atingir (ou manter) os 200 pontos.
+8. Em "rewrites" (Sugestão de Reescrita Cirúrgica): selecione de 1 a 2 trechos LITERALMENTE presentes na redação do estudante que tenham maior potencial de ganho de nota e entregue:
+   - trechoOriginal: cópia fiel do trecho escrito pelo aluno.
+   - versaoElevada: versão reescrita com vocabulário formal, coesão refinada e força argumentativa nível 960–1000.
+   - motivo: 1 frase curta explicando qual competência ganha pontos com aquela melhoria.
+9. Em "generalSummary": 2 frases diretas e encorajadoras resumindo o panorama geral da redação e a maior alavanca de nota para o próximo treino.`;
+
+  try {
+    const response = await generateWithModelFallback(
+      ai,
+      {
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Você é um corretor sênior da banca oficial do ENEM/INEP. Seja justo, coerente com os níveis 0/40/80/120/160/200, objetivo e didático. Nunca invente trechos que o aluno não escreveu em trechoOriginal. Responda estritamente em JSON válido em português do Brasil.',
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              generalSummary: { type: Type.STRING },
+              competencies: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    score: { type: Type.INTEGER },
+                    acertos: { type: Type.STRING },
+                    comoChegar200: { type: Type.STRING },
+                  },
+                  required: ['id', 'score', 'acertos', 'comoChegar200'],
+                },
+              },
+              rewrites: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    trechoOriginal: { type: Type.STRING },
+                    versaoElevada: { type: Type.STRING },
+                    motivo: { type: Type.STRING },
+                  },
+                  required: ['trechoOriginal', 'versaoElevada', 'motivo'],
+                },
+              },
+            },
+            required: ['generalSummary', 'competencies', 'rewrites'],
+          },
+        },
+      },
+      { models: DIAGNOSTIC_MODEL_CHAIN }
+    );
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    return normalizeEssayCorrection(parsed, DIAGNOSTIC_MODEL_CHAIN[0]);
   } catch (err) {
     throw new Error(formatGeminiError(err));
   }

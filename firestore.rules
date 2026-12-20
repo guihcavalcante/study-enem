@@ -56,6 +56,10 @@ service cloud.firestore {
       return val is string && val in ['medicina', 'engenharias', 'direito', 'negocios', 'geral'];
     }
 
+    function isValidEssayMode(val) {
+      return val is string && val in ['guided', 'free'];
+    }
+
     function parentUserExists(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
@@ -414,6 +418,82 @@ service cloud.firestore {
         && data.updatedAtClient > 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidGradedEssay(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'proposalId',
+          'theme',
+          'essayTitle',
+          'axisLabel',
+          'mode',
+          'essayText',
+          'wordCount',
+          'estimatedLines',
+          'totalScore',
+          'generalSummary',
+          'competencies',
+          'rewrites',
+          'gradedAt',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'proposalId',
+          'theme',
+          'essayTitle',
+          'axisLabel',
+          'mode',
+          'essayText',
+          'wordCount',
+          'estimatedLines',
+          'totalScore',
+          'generalSummary',
+          'competencies',
+          'rewrites',
+          'gradedAt',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.proposalId is string
+        && data.proposalId.size() >= 1
+        && data.proposalId.size() <= 100
+        && data.theme is string
+        && data.theme.size() >= 1
+        && data.theme.size() <= 300
+        && data.essayTitle is string
+        && data.essayTitle.size() <= 160
+        && data.axisLabel is string
+        && data.axisLabel.size() >= 1
+        && data.axisLabel.size() <= 80
+        && isValidEssayMode(data.mode)
+        && data.essayText is string
+        && data.essayText.size() >= 1
+        && data.essayText.size() <= 8000
+        && data.wordCount is number
+        && data.wordCount >= 0
+        && data.wordCount <= 3000
+        && data.estimatedLines is number
+        && data.estimatedLines >= 0
+        && data.estimatedLines <= 100
+        && data.totalScore is number
+        && data.totalScore >= 0
+        && data.totalScore <= 1000
+        && data.generalSummary is string
+        && data.generalSummary.size() >= 1
+        && data.generalSummary.size() <= 1000
+        && data.competencies is list
+        && data.competencies.size() == 5
+        && data.competencies[0] is map
+        && data.rewrites is list
+        && data.rewrites.size() <= 2
+        && (data.rewrites.size() == 0 || data.rewrites[0] is map)
+        && data.gradedAt is number
+        && data.gradedAt > 0
+        && data.createdAt is timestamp;
     }
 
     function isValidSharedLesson(data, topicKey) {
@@ -820,6 +900,22 @@ service cloud.firestore {
           ]);
 
         allow delete: if isOwner(userId) && isValidId(userId) && prefId == 'study';
+      }
+
+      // --- Subcollection: /users/{userId}/essays/{essayId} ---
+      match /essays/{essayId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(essayId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(essayId)
+          && isValidGradedEssay(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(essayId);
       }
     }
   }

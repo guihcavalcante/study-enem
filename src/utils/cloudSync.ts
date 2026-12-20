@@ -18,6 +18,8 @@ import type {
   ConcreteDiscipline,
   DiagnosticFeedback,
   EnemAlternative,
+  EssayWritingMode,
+  GradedEssayEntry,
   MasteredTopicEntry,
   ReviewCycleStage,
   ReviewRadarEntry,
@@ -30,6 +32,7 @@ import type {
 import { makeMasteryTopicKey } from './masteryEngine';
 import { MAX_WEEKLY_FOCUS_TOPICS } from './learningCycleEngine';
 import { getDefaultEnemExamDateIso } from './scheduleEngine';
+import { normalizeEssayCorrection } from './essayEngine';
 
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -57,6 +60,26 @@ export function makeSavedErrorDocId(questionId: string): string {
 
 export function makeMasteredTopicDocId(topicOrKey: string): string {
   return makeSafeDocId(makeMasteryTopicKey(topicOrKey));
+}
+
+export function makeGradedEssayDocId(essayId: string): string {
+  return makeSafeDocId(essayId);
+}
+
+export function mergeGradedEssays(
+  localEssays: GradedEssayEntry[],
+  cloudEssays: GradedEssayEntry[]
+): GradedEssayEntry[] {
+  const byId = new Map<string, GradedEssayEntry>();
+  for (const entry of [...cloudEssays, ...localEssays]) {
+    const existing = byId.get(entry.id);
+    if (!existing || entry.gradedAt > existing.gradedAt) {
+      byId.set(entry.id, entry);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.gradedAt - a.gradedAt)
+    .slice(0, 60);
 }
 
 /**
@@ -565,6 +588,63 @@ export async function ensureUserProfile(uid: string, displayName: string): Promi
   }
 }
 
+export function buildGradedEssayFirestorePayload(uid: string, entry: GradedEssayEntry) {
+  const safeUid = makeSafeDocId(uid);
+  const normalizedCorrection = normalizeEssayCorrection(entry.correction, entry.correction.modelUsed);
+
+  return {
+    uid: safeUid,
+    proposalId: clampString(entry.proposalId || 'custom', 100),
+    theme: clampString(entry.theme, 300) || 'Tema ENEM',
+    essayTitle: clampString(entry.essayTitle, 160),
+    axisLabel: clampString(entry.axisLabel, 80) || 'Tema Livre',
+    mode: (entry.mode === 'free' ? 'free' : 'guided') as EssayWritingMode,
+    essayText: clampString(entry.essayText, 8000),
+    wordCount: Math.max(0, Math.min(3000, Math.floor(entry.wordCount || 0))),
+    estimatedLines: Math.max(0, Math.min(100, Math.floor(entry.estimatedLines || 0))),
+    totalScore: Math.max(0, Math.min(1000, Math.floor(normalizedCorrection.totalScore))),
+    generalSummary: clampString(normalizedCorrection.generalSummary, 1000),
+    competencies: normalizedCorrection.competencies.slice(0, 5).map((comp) => ({
+      id: comp.id,
+      score: comp.score,
+      acertos: clampString(comp.acertos, 700),
+      comoChegar200: clampString(comp.comoChegar200, 700),
+    })),
+    rewrites: normalizedCorrection.rewrites.slice(0, 2).map((item) => ({
+      trechoOriginal: clampString(item.trechoOriginal, 600),
+      versaoElevada: clampString(item.versaoElevada, 800),
+      motivo: clampString(item.motivo, 500),
+    })),
+    gradedAt: Math.max(1, Math.floor(entry.gradedAt || Date.now())),
+    createdAt: serverTimestamp(),
+  };
+}
+
+export function hydrateGradedEssayFromFirestore(
+  docId: string,
+  data: Record<string, unknown>
+): GradedEssayEntry {
+  const correction = normalizeEssayCorrection({
+    generalSummary: typeof data.generalSummary === 'string' ? data.generalSummary : '',
+    competencies: Array.isArray(data.competencies) ? data.competencies : [],
+    rewrites: Array.isArray(data.rewrites) ? data.rewrites : [],
+  });
+
+  return {
+    id: docId,
+    proposalId: typeof data.proposalId === 'string' ? data.proposalId : 'custom',
+    theme: typeof data.theme === 'string' ? data.theme : 'Tema ENEM',
+    essayTitle: typeof data.essayTitle === 'string' ? data.essayTitle : '',
+    axisLabel: typeof data.axisLabel === 'string' ? data.axisLabel : 'Tema Livre',
+    mode: data.mode === 'free' ? 'free' : 'guided',
+    essayText: typeof data.essayText === 'string' ? data.essayText : '',
+    wordCount: Number(data.wordCount ?? 0),
+    estimatedLines: Number(data.estimatedLines ?? 0),
+    gradedAt: Number(data.gradedAt ?? Date.now()),
+    correction,
+  };
+}
+
 export interface CloudSyncResult {
   attempts: AttemptRecord[];
   savedErrors: SavedErrorEntry[];
@@ -572,6 +652,7 @@ export interface CloudSyncResult {
   weeklyFocus: WeeklyFocusItem[];
   reviewRadar: ReviewRadarEntry[];
   targetCourse: TargetCourseConfig;
+  essays: GradedEssayEntry[];
   uploadedAttempts: number;
   uploadedErrors: number;
   uploadedMasteredTopics: number;
@@ -580,7 +661,7 @@ export interface CloudSyncResult {
 /**
  * Sincronização bidirecional automática ao fazer login/cadastro:
  * 1. Garante o documento raiz /users/{uid}.
- * 2. Baixa tentativas, caderno de erros, assuntos dominados, foco da semana, radar de revisão e curso alvo.
+ * 2. Baixa tentativas, caderno de erros, assuntos dominados, foco da semana, radar de revisão, curso alvo e redações corrigidas.
  * 3. Mescla com o LocalStorage e envia os itens locais ausentes para o Firestore.
  */
 export async function syncLocalAndCloudProgress(
@@ -595,7 +676,8 @@ export async function syncLocalAndCloudProgress(
     sisuProfile: 'geral',
     examDateIso: getDefaultEnemExamDateIso(),
     updatedAt: 1,
-  }
+  },
+  localEssays: GradedEssayEntry[] = []
 ): Promise<CloudSyncResult> {
   const safeUid = makeSafeDocId(uid);
   await ensureUserProfile(safeUid, displayName);
@@ -695,6 +777,20 @@ export async function syncLocalAndCloudProgress(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, prefPath);
+  }
+
+  const essaysPath = `users/${safeUid}/essays`;
+  let cloudEssays: GradedEssayEntry[] = [];
+  const cloudEssayIds = new Set<string>();
+  try {
+    const q = query(collection(db, 'users', safeUid, 'essays'), where('uid', '==', safeUid));
+    const snap = await getDocs(q);
+    cloudEssays = snap.docs.map((d) => {
+      cloudEssayIds.add(d.id);
+      return hydrateGradedEssayFromFirestore(d.id, d.data());
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, essaysPath);
   }
 
   // Envia para o Firestore tudo que existia apenas no LocalStorage (Modo Convidado -> Nuvem)
@@ -826,6 +922,18 @@ export async function syncLocalAndCloudProgress(
     uploadedCycleItems += 1;
   }
 
+  const mergedEssays = mergeGradedEssays(localEssays, cloudEssays);
+  for (const essay of localEssays.slice(0, 40)) {
+    const docId = makeGradedEssayDocId(essay.id);
+    if (!cloudEssayIds.has(docId)) {
+      batch.set(
+        doc(db, 'users', safeUid, 'essays', docId),
+        buildGradedEssayFirestorePayload(safeUid, essay)
+      );
+      uploadedCycleItems += 1;
+    }
+  }
+
   if (
     uploadedAttempts > 0 ||
     uploadedErrors > 0 ||
@@ -846,6 +954,7 @@ export async function syncLocalAndCloudProgress(
     weeklyFocus: mergedFocus,
     reviewRadar: mergedRadar,
     targetCourse: mergedTargetCourse,
+    essays: mergedEssays,
     uploadedAttempts,
     uploadedErrors,
     uploadedMasteredTopics,
@@ -1047,5 +1156,30 @@ export async function saveTargetCourseToCloud(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveGradedEssayToCloud(uid: string, entry: GradedEssayEntry): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeGradedEssayDocId(entry.id);
+  const path = `users/${safeUid}/essays/${docId}`;
+  try {
+    await setDoc(
+      doc(db, 'users', safeUid, 'essays', docId),
+      buildGradedEssayFirestorePayload(safeUid, entry)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteGradedEssayFromCloud(uid: string, essayId: string): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeGradedEssayDocId(essayId);
+  const path = `users/${safeUid}/essays/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'users', safeUid, 'essays', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

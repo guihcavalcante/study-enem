@@ -4,6 +4,7 @@ import {
   Compass,
   Map,
   Moon,
+  PenLine,
   Sun,
   Target,
   UserCheck,
@@ -45,6 +46,14 @@ const PLATFORM_PILLARS: Array<{
   },
   {
     number: '03',
+    view: 'essay',
+    title: 'Redação Nota 1000',
+    description:
+      'Oficina guiada passo a passo, folha oficial, repertórios coringas e correção nas 5 competências do INEP.',
+    icon: PenLine,
+  },
+  {
+    number: '04',
     view: 'exam',
     title: 'Simulados & Erros',
     description:

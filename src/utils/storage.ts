@@ -1,6 +1,8 @@
 import type {
   AttemptRecord,
+  GradedEssayEntry,
   MasteredTopicEntry,
+  PersistedEssayDraft,
   QuestionClassification,
   ReviewRadarEntry,
   SavedErrorEntry,
@@ -311,6 +313,82 @@ export function loadScheduleConfig<T>(fallback: T): T {
 export function saveScheduleConfig<T>(config: T): void {
   try {
     window.localStorage.setItem(SCHEDULE_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+const GRADED_ESSAYS_STORAGE_KEY = 'enem_master_ai_graded_essays_v1';
+const ESSAY_DRAFT_STORAGE_KEY = 'enem_master_ai_essay_draft_v1';
+
+export function loadGradedEssays(): GradedEssayEntry[] {
+  try {
+    const raw = window.localStorage.getItem(GRADED_ESSAYS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as GradedEssayEntry[])
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.id === 'string' &&
+          typeof entry.theme === 'string' &&
+          entry.correction &&
+          typeof entry.correction.totalScore === 'number'
+      )
+      .sort((a, b) => b.gradedAt - a.gradedAt)
+      .slice(0, 60);
+  } catch {
+    return [];
+  }
+}
+
+export function saveGradedEssaysToStorage(entries: readonly GradedEssayEntry[]): void {
+  try {
+    const sorted = [...entries].sort((a, b) => b.gradedAt - a.gradedAt).slice(0, 60);
+    window.localStorage.setItem(GRADED_ESSAYS_STORAGE_KEY, JSON.stringify(sorted));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+
+export function loadEssayDraft(): PersistedEssayDraft | null {
+  try {
+    const raw = window.localStorage.getItem(ESSAY_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedEssayDraft>;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.selectedProposalId !== 'string') {
+      return null;
+    }
+    return {
+      selectedProposalId: parsed.selectedProposalId,
+      customTheme: typeof parsed.customTheme === 'string' ? parsed.customTheme : '',
+      essayTitle: typeof parsed.essayTitle === 'string' ? parsed.essayTitle : '',
+      mode: parsed.mode === 'free' ? 'free' : 'guided',
+      guided: {
+        intro: typeof parsed.guided?.intro === 'string' ? parsed.guided.intro : '',
+        dev1: typeof parsed.guided?.dev1 === 'string' ? parsed.guided.dev1 : '',
+        dev2: typeof parsed.guided?.dev2 === 'string' ? parsed.guided.dev2 : '',
+        conclusion: typeof parsed.guided?.conclusion === 'string' ? parsed.guided.conclusion : '',
+        c5Checklist: {
+          agente: Boolean(parsed.guided?.c5Checklist?.agente),
+          acao: Boolean(parsed.guided?.c5Checklist?.acao),
+          meio: Boolean(parsed.guided?.c5Checklist?.meio),
+          efeito: Boolean(parsed.guided?.c5Checklist?.efeito),
+          detalhamento: Boolean(parsed.guided?.c5Checklist?.detalhamento),
+        },
+      },
+      freeText: typeof parsed.freeText === 'string' ? parsed.freeText : '',
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveEssayDraftToStorage(draft: PersistedEssayDraft): void {
+  try {
+    window.localStorage.setItem(ESSAY_DRAFT_STORAGE_KEY, JSON.stringify(draft));
   } catch {
     // Ignora quota exceeded
   }

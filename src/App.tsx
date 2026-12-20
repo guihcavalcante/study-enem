@@ -27,6 +27,7 @@ import { TopicPracticeView } from './components/TopicPracticeView';
 import { LearnMasterView } from './components/LearnMasterView';
 import { SyllabusView } from './components/SyllabusView';
 import { MyRoutineView } from './components/MyRoutineView';
+import { EssayWorkshopView } from './components/EssayWorkshopView';
 import { LivingPracticeSession, type LivingAnsweredItem } from './components/LivingPracticeSession';
 import { ExamFiltersDrawer } from './components/ExamFiltersDrawer';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
@@ -59,6 +60,7 @@ import {
 import {
   loadAttempts,
   loadCachedClassifications,
+  loadGradedEssays,
   loadMasteredTopics,
   loadReviewRadar,
   loadRoutineWeekIndex,
@@ -71,6 +73,7 @@ import {
   saveAttemptsToStorage,
   saveCachedClassifications,
   saveErrorsToStorage,
+  saveGradedEssaysToStorage,
   saveMasteredTopicsToStorage,
   saveReviewRadarToStorage,
   saveRoutineWeekIndex,
@@ -91,15 +94,18 @@ import {
   type GeminiClientStatus,
 } from './utils/enemClient';
 import {
+  deleteGradedEssayFromCloud,
   deleteSavedErrorFromCloud,
   mergeMasteredTopics,
   saveAttemptToCloud,
+  saveGradedEssayToCloud,
   saveTargetCourseToCloud,
   syncLocalAndCloudProgress,
   upsertMasteredTopicToCloud,
   upsertReviewRadarToCloud,
   upsertSavedErrorToCloud,
 } from './utils/cloudSync';
+import { computeEssayHistoryStats } from './utils/essayEngine';
 import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
 import {
   applyThemeToDocument,
@@ -117,6 +123,7 @@ import type {
   DisciplineId,
   EnemExamSummary,
   EnemQuestion,
+  GradedEssayEntry,
   LivingSessionConfig,
   MasteredTopicEntry,
   QuestionClassification,
@@ -236,6 +243,7 @@ export default function App() {
   );
   const [routineWeekIndex, setRoutineWeekIndex] = useState<number>(() => loadRoutineWeekIndex());
   const [reviewRadar, setReviewRadar] = useState<ReviewRadarEntry[]>(() => loadReviewRadar());
+  const [gradedEssays, setGradedEssays] = useState<GradedEssayEntry[]>(() => loadGradedEssays());
   const [indexQuestionCounts, setIndexQuestionCounts] = useState<Record<string, number>>({});
   const [isSyllabusIndexLoaded, setIsSyllabusIndexLoaded] = useState<boolean>(false);
 
@@ -288,7 +296,8 @@ export default function App() {
         loadMasteredTopics(),
         loadWeeklyFocus(),
         loadReviewRadar(),
-        loadTargetCourseConfig(createDefaultTargetCourseConfig())
+        loadTargetCourseConfig(createDefaultTargetCourseConfig()),
+        loadGradedEssays()
       );
       setAttempts(result.attempts);
       saveAttemptsToStorage(result.attempts);
@@ -299,6 +308,8 @@ export default function App() {
       saveWeeklyFocusToStorage(result.weeklyFocus);
       setReviewRadar(result.reviewRadar);
       saveReviewRadarToStorage(result.reviewRadar);
+      setGradedEssays(result.essays);
+      saveGradedEssaysToStorage(result.essays);
       setTargetCourse((prev) => {
         const merged: TargetCourseConfig = {
           ...result.targetCourse,
@@ -1206,8 +1217,41 @@ export default function App() {
     handleChangeView(initialView);
   };
 
+  const handleSaveGradedEssay = useCallback((entry: GradedEssayEntry) => {
+    setGradedEssays((prev) => {
+      const next = [entry, ...prev.filter((item) => item.id !== entry.id)].slice(0, 60);
+      saveGradedEssaysToStorage(next);
+      return next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void saveGradedEssayToCloud(activeCloudUser.uid, entry).catch(() => {
+        setCloudSyncError(
+          'Não foi possível salvar esta redação na nuvem. Ela permanece salva localmente.'
+        );
+      });
+    }
+  }, []);
+
+  const handleDeleteGradedEssay = useCallback((essayId: string) => {
+    setGradedEssays((prev) => {
+      const next = prev.filter((item) => item.id !== essayId);
+      saveGradedEssaysToStorage(next);
+      return next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void deleteGradedEssayFromCloud(activeCloudUser.uid, essayId).catch(() => {
+        setCloudSyncError('Não foi possível excluir a redação da nuvem agora.');
+      });
+    }
+  }, []);
+
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
   const triEstimate = useMemo(() => calculateTriEstimate(attempts), [attempts]);
+  const essayStats = useMemo(() => computeEssayHistoryStats(gradedEssays), [gradedEssays]);
 
   const isCurrentSaved = activeQuestion
     ? savedErrors.some((entry) => entry.question.id === activeQuestion.id)
@@ -1317,6 +1361,7 @@ export default function App() {
         syllabusPercent={syllabusProgress.overall.percent}
         currentWeekNumber={currentWeekNumber}
         dueReviewsCount={radarOverview.dueToday.length}
+        bestEssayScore={essayStats.bestScore}
         streak={streak}
         totalAnswered={triEstimate.totalAnswered}
         accuracyPercent={triEstimate.accuracyPercent}
@@ -1515,6 +1560,14 @@ export default function App() {
               onToggleTopic={handleToggleSyllabusTopic}
               onLearnTopic={handleOpenTopicTheory}
               onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
+            />
+          ) : activeView === 'essay' ? (
+            <EssayWorkshopView
+              gradedEssays={gradedEssays}
+              onSaveGradedEssay={handleSaveGradedEssay}
+              onDeleteGradedEssay={handleDeleteGradedEssay}
+              onOpenGeminiKeyModal={() => setIsGeminiModalOpen(true)}
+              hasGeminiKey={geminiStatus.active}
             />
           ) : activeView === 'schedule' ? (
             activeLivingSession ? (

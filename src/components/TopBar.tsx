@@ -17,6 +17,7 @@ interface TopBarProps {
 const SECTION_PATH_MAP: Record<ActiveView, { group: string | null; title: string }> = {
   schedule: { group: null, title: 'Minha Rotina' },
   syllabus: { group: null, title: 'Edital Completo' },
+  essay: { group: null, title: 'Redação Nota 1000' },
   learn: { group: 'Minha Rotina', title: 'Aprender Teoria' },
   exam: { group: 'Simulados & Erros', title: 'Simulado Oficial' },
   notebook: { group: 'Simulados & Erros', title: 'Caderno de Erros' },

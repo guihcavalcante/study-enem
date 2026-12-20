@@ -623,6 +623,91 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GradedEssay": {
+      "title": "GradedEssay",
+      "description": "Immutable ENEM essay submission graded across the 5 official INEP competencies with surgical rewrite feedback.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proposalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "theme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "essayTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "axisLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["guided", "free"]
+        },
+        "essayText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "wordCount": {
+          "type": "number"
+        },
+        "estimatedLines": {
+          "type": "number"
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "generalSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "competencies": {
+          "type": "array"
+        },
+        "rewrites": {
+          "type": "array"
+        },
+        "gradedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "proposalId",
+        "theme",
+        "essayTitle",
+        "axisLabel",
+        "mode",
+        "essayText",
+        "wordCount",
+        "estimatedLines",
+        "totalScore",
+        "generalSummary",
+        "competencies",
+        "rewrites",
+        "gradedAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -653,6 +738,10 @@
     "/users/{userId}/preferences/{prefId}": {
       "schema": { "$ref": "#/entities/StudyPreference" },
       "description": "Student's optional target course priority profile and ENEM date."
+    },
+    "/users/{userId}/essays/{essayId}": {
+      "schema": { "$ref": "#/entities/GradedEssay" },
+      "description": "Student's graded ENEM essays with 5-competency INEP scores and surgical rewrites."
     },
     "/shared_lessons/{topicKey}": {
       "schema": { "$ref": "#/entities/SharedLesson" },

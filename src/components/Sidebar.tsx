@@ -3,6 +3,7 @@ import {
   Flame,
   KeyRound,
   Map,
+  PenLine,
   Target,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ interface SidebarProps {
   syllabusPercent: number;
   currentWeekNumber: number;
   dueReviewsCount?: number;
+  bestEssayScore?: number;
   streak: number;
   totalAnswered: number;
   accuracyPercent: number;
@@ -31,6 +33,7 @@ export function Sidebar({
   syllabusPercent,
   currentWeekNumber,
   dueReviewsCount = 0,
+  bestEssayScore = 0,
   streak,
   totalAnswered,
   accuracyPercent,
@@ -69,6 +72,15 @@ export function Sidebar({
       metric: `${syllabusPercent}%`,
       metricTone: syllabusPercent > 0 ? 'emerald' : 'default',
       testId: 'sidebar-nav-syllabus',
+    },
+    {
+      id: 'essay',
+      label: 'Redação Nota 1000',
+      icon: PenLine,
+      isActive: activeView === 'essay',
+      metric: bestEssayScore > 0 ? String(bestEssayScore) : undefined,
+      metricTone: bestEssayScore > 0 ? 'indigo' : 'default',
+      testId: 'sidebar-nav-essay',
     },
     {
       id: 'exam',
@@ -124,13 +136,13 @@ export function Sidebar({
                 onCloseMobile();
               }}
               aria-current={item.isActive ? 'page' : undefined}
-              className={`group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+              className={`group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                 item.isActive
                   ? 'bg-[#EFECE6] font-semibold text-[#18181B] dark:bg-[#1C2029] dark:text-[#F4F5F7]'
                   : 'font-medium text-[#57534E] hover:bg-[#F4F2ED] hover:text-[#18181B] dark:text-[#98A1B3] dark:hover:bg-[#171B23] dark:hover:text-[#F4F5F7]'
               }`}
             >
-              <span className="flex items-center gap-3 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
                   className={`h-[17px] w-[17px] shrink-0 transition-colors ${
                     item.isActive
