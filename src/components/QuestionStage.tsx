@@ -125,21 +125,21 @@ export function QuestionStage({
 
   const timerStyleMap = {
     normal: {
-      text: 'text-slate-900 dark:text-slate-200',
-      sub: 'text-slate-500 dark:text-slate-400',
-      border: 'border-slate-200 bg-white dark:border-[#232E42] dark:bg-[#111725]',
+      text: 'text-[#18181B] dark:text-[#F4F5F7]',
+      sub: 'text-[#78716C] dark:text-[#8E96A8]',
+      border: 'border-[#E7E5DF] bg-white dark:border-[#1E222B] dark:bg-[#13161C]',
       label: 'Ritmo ideal',
     },
     warning: {
       text: 'text-amber-700 dark:text-amber-300',
       sub: 'text-amber-600 dark:text-amber-400/90',
-      border: 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10',
+      border: 'border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-500/10',
       label: '+2 min · Acelere',
     },
     danger: {
       text: 'text-rose-700 dark:text-rose-300',
       sub: 'text-rose-600 dark:text-rose-400/90',
-      border: 'border-rose-300 bg-rose-50 dark:border-rose-500/50 dark:bg-rose-500/12',
+      border: 'border-rose-300 bg-rose-50 dark:border-rose-500/45 dark:bg-rose-500/12',
       label: '+3 min · Tempo crítico',
     },
   }[timerSeverity];
@@ -149,29 +149,29 @@ export function QuestionStage({
       ? 'text-emerald-700 dark:text-emerald-400'
       : classification.nivel_tri === 'Difícil'
       ? 'text-rose-700 dark:text-rose-400'
-      : 'text-amber-700 dark:text-amber-300';
+      : 'text-amber-700 dark:text-amber-400';
 
   return (
     <article aria-label={question.title} className="space-y-6">
       {/* Top Question Header: Clean unboxed metadata + Live Timer */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between dark:border-[#1E2738]">
+      <div className="flex flex-col gap-4 border-b border-[#E7E5DF] pb-5 sm:flex-row sm:items-start sm:justify-between dark:border-[#1E222B]">
         <div className="space-y-2 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono font-medium text-slate-900 tabular-nums dark:text-slate-200">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#78716C] dark:text-[#8E96A8]">
+            <span className="font-mono font-medium text-[#18181B] tabular-nums dark:text-[#F4F5F7]">
               ENEM {question.year}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-700 dark:text-slate-300">
+            <span className="text-[#57534E] dark:text-[#C9D0DE]">
               {DISCIPLINE_LABELS[question.discipline]}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="font-mono tabular-nums text-[#78716C] dark:text-[#8E96A8]">
               {questionIndex + 1} de {totalQuestions}
             </span>
             {sniperMode && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
                   <Crosshair className="h-3 w-3" aria-hidden="true" />
                   Foco Sniper
                 </span>
@@ -179,7 +179,7 @@ export function QuestionStage({
             )}
           </div>
 
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-[#18181B] sm:text-2xl dark:text-[#F4F5F7]">
             {question.title}
           </h1>
 
@@ -188,17 +188,17 @@ export function QuestionStage({
             data-testid="question-metadata"
             className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs"
           >
-            <span className="font-medium text-sky-700 dark:text-sky-300">
+            <span className="font-medium text-indigo-600 dark:text-indigo-400">
               Assunto: {classification.assunto_especifico}
             </span>
             <span className={`font-medium ${triColorClass}`}>
               TRI: {classification.nivel_tri}
             </span>
-            <span className="font-mono text-slate-600 dark:text-slate-300">
+            <span className="font-mono text-[#78716C] dark:text-[#98A1B3]">
               {classification.habilidade_inep}
             </span>
             {isClassifying && (
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-[#78716C] dark:text-[#8E96A8]">
                 Refinando classificação com IA...
               </span>
             )}
@@ -241,7 +241,7 @@ export function QuestionStage({
       </div>
 
       {/* Question Context & Stem */}
-      <div className="space-y-3.5 text-[15px] sm:text-[15.5px] leading-[1.72] text-slate-800 max-w-[74ch] min-w-0 break-words [overflow-wrap:anywhere] dark:text-[#D7E0EE]">
+      <div className="space-y-3.5 text-[15px] sm:text-[15.5px] leading-[1.75] text-[#27272A] max-w-[72ch] min-w-0 break-words [overflow-wrap:anywhere] dark:text-[#D9DFE9]">
         {contextBlocks.map((block, idx) =>
           block.type === 'image' ? (
             <ResilientQuestionImage
@@ -256,8 +256,8 @@ export function QuestionStage({
                   key={`${question.id}-p-${idx}-${segIdx}`}
                   className={
                     seg.kind === 'source'
-                      ? 'text-xs italic text-slate-500 leading-relaxed break-words [overflow-wrap:anywhere] dark:text-slate-400'
-                      : 'text-slate-800 dark:text-[#D7E0EE]'
+                      ? 'text-xs italic text-[#78716C] leading-relaxed break-words [overflow-wrap:anywhere] dark:text-[#8E96A8]'
+                      : 'text-[#27272A] dark:text-[#D9DFE9]'
                   }
                 >
                   <FormattedExamText text={seg.text} />
@@ -274,10 +274,10 @@ export function QuestionStage({
                 key={`${question.id}-intro-${idx}`}
                 className={
                   seg.kind === 'source'
-                    ? 'text-xs italic text-slate-500 leading-relaxed break-words [overflow-wrap:anywhere] dark:text-slate-400'
+                    ? 'text-xs italic text-[#78716C] leading-relaxed break-words [overflow-wrap:anywhere] dark:text-[#8E96A8]'
                     : seg.kind === 'command'
-                    ? 'pt-1.5 font-semibold text-slate-950 dark:text-white'
-                    : 'text-slate-800 dark:text-[#D7E0EE]'
+                    ? 'pt-1.5 font-semibold text-[#18181B] dark:text-[#F4F5F7]'
+                    : 'text-[#27272A] dark:text-[#D9DFE9]'
                 }
               >
                 <FormattedExamText text={seg.text} />
@@ -295,36 +295,36 @@ export function QuestionStage({
           const isCorrect = alt.letter === question.correctAlternative;
 
           let containerClasses =
-            'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-[#1F293B] dark:bg-[#111725] dark:hover:border-[#32435F] dark:hover:bg-[#151D2F]';
+            'border-[#E7E5DF] bg-white hover:border-[#D6D3CB] hover:bg-[#FAF9F6] dark:border-[#1E222B] dark:bg-[#13161C] dark:hover:border-[#2E3442] dark:hover:bg-[#171B23]';
           let letterClasses =
-            'border-slate-200 bg-slate-50 text-slate-700 dark:border-[#2B374E] dark:bg-[#0B0F17] dark:text-slate-200';
+            'border-[#E7E5DF] bg-[#F8F7F4] text-[#57534E] dark:border-[#262B36] dark:bg-[#0D0F13] dark:text-[#C9D0DE]';
           let statusLabel: string | null = null;
 
           if (isSubmitted) {
             if (isCorrect) {
               containerClasses =
-                'border-emerald-400 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-500/10';
+                'border-emerald-400 bg-emerald-50/90 dark:border-emerald-500/55 dark:bg-emerald-500/10';
               letterClasses =
                 'border-emerald-500 bg-emerald-100 text-emerald-800 dark:border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-200';
               statusLabel = 'Gabarito oficial';
             } else if (isSelected && !isCorrect) {
               containerClasses =
-                'border-rose-400 bg-rose-50 dark:border-rose-500/60 dark:bg-rose-500/10';
+                'border-rose-400 bg-rose-50/90 dark:border-rose-500/55 dark:bg-rose-500/10';
               letterClasses =
                 'border-rose-500 bg-rose-100 text-rose-800 dark:border-rose-400 dark:bg-rose-500/20 dark:text-rose-200';
               statusLabel = 'Sua resposta';
             } else {
               containerClasses =
-                'border-slate-200/80 bg-slate-50/70 opacity-65 dark:border-[#1A2232] dark:bg-[#0E1420]/70';
+                'border-[#E7E5DF]/70 bg-[#F8F7F4]/60 opacity-60 dark:border-[#181C24] dark:bg-[#101319]/60';
             }
           } else if (isSelected) {
             containerClasses =
-              'border-sky-500 bg-sky-50 dark:border-sky-400/80 dark:bg-sky-500/12';
+              'border-indigo-500 bg-indigo-50/70 dark:border-indigo-400/75 dark:bg-indigo-500/12';
             letterClasses =
-              'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-100';
+              'border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500 dark:text-white';
           } else if (isEliminated) {
             containerClasses =
-              'border-slate-200 bg-slate-100/70 opacity-55 dark:border-[#192131] dark:bg-[#0D121D]';
+              'border-[#E7E5DF] bg-[#F2F0EB]/60 opacity-55 dark:border-[#181C24] dark:bg-[#101319]';
           }
 
           return (
@@ -338,10 +338,10 @@ export function QuestionStage({
                 onClick={() => onSelectLetter(alt.letter)}
                 aria-pressed={isSelected}
                 aria-label={`Alternativa ${alt.letter}${isEliminated ? ' (eliminada)' : ''}`}
-                className="flex flex-1 min-w-0 items-start gap-2.5 sm:gap-3.5 px-3 py-3 sm:px-4 sm:py-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-500 dark:focus-visible:outline-sky-400 rounded-l-xl disabled:cursor-default"
+                className="flex flex-1 min-w-0 items-start gap-2.5 sm:gap-3.5 px-3.5 py-3 sm:px-4 sm:py-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-400 rounded-l-xl disabled:cursor-default"
               >
                 <span
-                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-semibold transition-colors ${letterClasses}`}
+                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-semibold transition-colors ${letterClasses}`}
                 >
                   {alt.letter}
                 </span>
@@ -351,8 +351,8 @@ export function QuestionStage({
                     <span
                       className={`block text-[14.5px] sm:text-[15px] leading-relaxed ${
                         isEliminated && !isSubmitted
-                          ? 'line-through decoration-slate-400 text-slate-400 dark:decoration-slate-500'
-                          : 'text-slate-800 dark:text-[#E3EAF5]'
+                          ? 'line-through decoration-[#A8A29E] text-[#A8A29E] dark:decoration-[#5B6374] dark:text-[#6B7280]'
+                          : 'text-[#27272A] dark:text-[#E2E6EE]'
                       }`}
                     >
                       <FormattedExamText text={alt.text} />
@@ -397,10 +397,10 @@ export function QuestionStage({
                         : `Eliminar alternativa ${alt.letter}`
                     }
                     title={isEliminated ? 'Restaurar alternativa' : 'Riscar/eliminar alternativa'}
-                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:focus-visible:outline-sky-400 ${
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-400 ${
                       isEliminated
                         ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-400/50 dark:bg-amber-500/15 dark:text-amber-300'
-                        : 'border-transparent text-slate-400 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-800 dark:hover:border-[#2B374E] dark:hover:bg-[#182235] dark:hover:text-slate-100'
+                        : 'border-transparent text-[#A8A29E] hover:border-[#E7E5DF] hover:bg-[#F2F0EB] hover:text-[#18181B] dark:text-[#6B7280] dark:hover:border-[#262B36] dark:hover:bg-[#1A1F29] dark:hover:text-[#F4F5F7]'
                     }`}
                   >
                     <Scissors className="h-4 w-4" aria-hidden="true" />
@@ -413,24 +413,24 @@ export function QuestionStage({
       </section>
 
       {/* Resolution Action Bar */}
-      <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E2738]">
+      <div className="flex flex-col gap-3 border-t border-[#E7E5DF] pt-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E222B]">
         <div className="flex flex-wrap items-center gap-2.5">
           {!isSubmitted ? (
             <button
               type="button"
               onClick={onToggleChute}
               aria-pressed={isChute}
-              className={`inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:focus-visible:outline-sky-400 ${
+              className={`inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-400 ${
                 isChute
                   ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-400/60 dark:bg-amber-500/15 dark:text-amber-200'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900 dark:border-[#253147] dark:bg-[#111725] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white'
+                  : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#A3AAB8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]'
               }`}
             >
               <Dice5 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{isChute ? 'Marcado como Chute' : 'Marcar como Chute'}</span>
             </button>
           ) : (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-[#78716C] dark:text-[#8E96A8]">
               {isChute
                 ? 'Tentativa registrada como chute para análise TRI.'
                 : 'Tentativa registrada com resolução consciente.'}
@@ -444,7 +444,7 @@ export function QuestionStage({
             onClick={onPrevQuestion}
             disabled={questionIndex === 0}
             aria-label="Questão anterior"
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-[#253147] dark:bg-[#111725] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white dark:focus-visible:outline-sky-400"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#E7E5DF] bg-white px-3.5 py-2 text-sm font-medium text-[#57534E] transition-colors hover:border-[#D6D3CB] hover:text-[#18181B] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-[#222731] dark:bg-[#13161C] dark:text-[#A3AAB8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7] dark:focus-visible:outline-indigo-400"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Anterior</span>
@@ -455,7 +455,7 @@ export function QuestionStage({
               type="button"
               onClick={onSubmitAnswer}
               disabled={!selectedLetter}
-              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center rounded-lg bg-sky-600 px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 dark:disabled:bg-[#1C2638] dark:disabled:text-slate-500 dark:focus-visible:outline-sky-300"
+              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center rounded-xl bg-indigo-600 px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:bg-[#E7E5DF] disabled:text-[#A8A29E] disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400 dark:disabled:bg-[#1B2029] dark:disabled:text-[#5B6374] dark:focus-visible:outline-indigo-400"
             >
               Responder
             </button>
@@ -463,7 +463,7 @@ export function QuestionStage({
             <button
               type="button"
               onClick={onNextQuestion}
-              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 dark:focus-visible:outline-sky-300"
+              className="inline-flex min-h-[42px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400 dark:focus-visible:outline-indigo-400"
             >
               <span>{nextButtonLabel}</span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -476,32 +476,32 @@ export function QuestionStage({
       <footer
         aria-label="Atalhos de teclado"
         data-testid="keyboard-shortcuts-hint"
-        className="hidden lg:flex items-center justify-between gap-4 border-t border-slate-200 pt-3 text-[11px] text-slate-500 dark:border-[#161F2F]"
+        className="hidden lg:flex items-center justify-between gap-4 border-t border-[#E7E5DF]/70 pt-3 text-[11px] text-[#78716C] dark:border-[#181C24] dark:text-[#6B7280]"
       >
         <div className="flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-[#232E42] dark:bg-[#111725] dark:text-slate-300">
+            <kbd className="rounded border border-[#E7E5DF] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#57534E] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3]">
               A–E
             </kbd>
             <span>Selecionar alternativa</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-[#232E42] dark:bg-[#111725] dark:text-slate-300">
+            <kbd className="rounded border border-[#E7E5DF] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#57534E] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3]">
               Enter
             </kbd>
             <span>Confirmar resposta</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-[#232E42] dark:bg-[#111725] dark:text-slate-300">
+            <kbd className="rounded border border-[#E7E5DF] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#57534E] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3]">
               ←
             </kbd>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-[#232E42] dark:bg-[#111725] dark:text-slate-300">
+            <kbd className="rounded border border-[#E7E5DF] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#57534E] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3]">
               →
             </kbd>
             <span>Anterior / Próxima</span>
           </span>
         </div>
-        <span className="text-slate-400 dark:text-slate-600">Atalhos ativos no teclado</span>
+        <span className="text-[#A8A29E] dark:text-[#5B6374]">Atalhos ativos no teclado</span>
       </footer>
     </article>
   );

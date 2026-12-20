@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, MailCheck, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, MailCheck, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import {
   onAuthStateChanged,
   sendEmailVerification,
@@ -18,15 +18,16 @@ import { TopicPracticeView } from './components/TopicPracticeView';
 import { LearnMasterView } from './components/LearnMasterView';
 import { SyllabusView } from './components/SyllabusView';
 import { ScheduleView } from './components/ScheduleView';
+import { ExamFiltersDrawer } from './components/ExamFiltersDrawer';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
 import {
+  DISCIPLINE_LABELS,
   calculateStreak,
   calculateTriEstimate,
   filterQuestions,
   getBaselineClassification,
 } from './utils/triEngine';
-import { calculateTotalMasteryXp } from './utils/masteryEngine';
 import {
   calculateSyllabusProgress,
   countSyllabusTopicsInIndex,
@@ -118,7 +119,7 @@ export default function App() {
     }
     return null;
   });
-  const [activeView, setActiveView] = useState<ActiveView>('topic');
+  const [activeView, setActiveView] = useState<ActiveView>('schedule');
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemePreference());
   const [externalTopicRequest, setExternalTopicRequest] = useState<{
     topic: string;
@@ -131,6 +132,9 @@ export default function App() {
     nonce: number;
   } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isExamFiltersOpen, setIsExamFiltersOpen] = useState(false);
+  const [isScheduleDrawerOpen, setIsScheduleDrawerOpen] = useState(false);
+  const [syllabusToast, setSyllabusToast] = useState<string | null>(null);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -223,6 +227,13 @@ export default function App() {
     const timer = window.setTimeout(() => setCloudNotice(null), 6500);
     return () => window.clearTimeout(timer);
   }, [cloudNotice]);
+
+  // Auto-dismiss subtle celebratory syllabus toast
+  useEffect(() => {
+    if (!syllabusToast) return;
+    const timer = window.setTimeout(() => setSyllabusToast(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [syllabusToast]);
 
   // Bidirectional LocalStorage <-> Firestore sync upon verified login
   const runCloudSync = useCallback(async (targetUser: User) => {
@@ -871,6 +882,11 @@ export default function App() {
           saveSyllabusDismissedIds(next);
           return next;
         });
+
+        const nextCompleted = new Set(completedSyllabusIds);
+        nextCompleted.add(topicId);
+        const nextProgress = calculateSyllabusProgress(nextCompleted);
+        setSyllabusToast(`Tópico concluído · ${nextProgress.overall.percent}% do edital`);
       }
     },
     [completedSyllabusIds, masteredTopics]
@@ -917,7 +933,7 @@ export default function App() {
     []
   );
 
-  const handleContinueAsGuest = (initialView: ActiveView = 'topic') => {
+  const handleContinueAsGuest = (initialView: ActiveView = 'schedule') => {
     saveSessionAccessMode('guest');
     setAccessMode('guest');
     handleChangeView(initialView);
@@ -925,11 +941,17 @@ export default function App() {
 
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
   const triEstimate = useMemo(() => calculateTriEstimate(attempts), [attempts]);
-  const masteredXp = useMemo(() => calculateTotalMasteryXp(masteredTopics), [masteredTopics]);
 
   const isCurrentSaved = activeQuestion
     ? savedErrors.some((entry) => entry.question.id === activeQuestion.id)
     : false;
+
+  const isPracticeHub =
+    activeView === 'topic' || activeView === 'exam' || activeView === 'notebook';
+  const activeExamFiltersCount =
+    (selectedDiscipline !== 'all' ? 1 : 0) +
+    (selectedTriLevel !== 'all' ? 1 : 0) +
+    (sniperMode ? 1 : 0);
 
   // Desktop keyboard shortcuts (A-E select, Enter submit, ArrowLeft/ArrowRight navigate)
   const shortcutStateRef = useRef({
@@ -945,7 +967,13 @@ export default function App() {
   });
 
   shortcutStateRef.current = {
-    isModalOpen: isAuthModalOpen || isGeminiModalOpen || mobileSidebarOpen || (!accessMode && !user),
+    isModalOpen:
+      isAuthModalOpen ||
+      isGeminiModalOpen ||
+      isExamFiltersOpen ||
+      isScheduleDrawerOpen ||
+      mobileSidebarOpen ||
+      (!accessMode && !user),
     isPracticeView: activeView === 'exam' && !isLoadingQuestions && Boolean(activeQuestion),
     isSubmitted,
     hasSelectedLetter: Boolean(selectedLetter),
@@ -1015,48 +1043,21 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0B0F17] dark:text-[#E6ECF5] flex overflow-x-clip">
+    <div className="min-h-screen bg-[#F8F7F4] text-[#18181B] dark:bg-[#0D0F13] dark:text-[#F4F5F7] flex overflow-x-clip">
       <Sidebar
         activeView={activeView}
         onChangeView={handleChangeView}
         savedErrorsCount={savedErrors.length}
         masteredCount={masteredTopics.length}
-        masteredXp={masteredXp}
         syllabusPercent={syllabusProgress.overall.percent}
         daysUntilEnem={enemCountdown.daysRemaining}
-        exams={exams}
-        selectedYear={selectedYear}
-        onSelectYear={(year) => {
-          setSelectedYear(year);
-          setMobileSidebarOpen(false);
-        }}
-        selectedDiscipline={selectedDiscipline}
-        onSelectDiscipline={(disc) => {
-          setSelectedDiscipline(disc);
-          setCurrentIndex(0);
-          resetQuestionInteraction();
-          setMobileSidebarOpen(false);
-        }}
-        selectedTriLevel={selectedTriLevel}
-        onSelectTriLevel={(level) => {
-          setSelectedTriLevel(level);
-          setCurrentIndex(0);
-          resetQuestionInteraction();
-          setMobileSidebarOpen(false);
-        }}
-        sniperMode={sniperMode}
-        onToggleSniperMode={() => {
-          setSniperMode((prev) => !prev);
-          setCurrentIndex(0);
-          resetQuestionInteraction();
-        }}
         streak={streak}
         totalAnswered={triEstimate.totalAnswered}
         accuracyPercent={triEstimate.accuracyPercent}
-        questionCountInFilter={filteredQuestions.length}
+        isAiActive={geminiStatus.active}
+        onOpenAiModal={() => setIsGeminiModalOpen(true)}
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
-        onResetFilters={handleResetFilters}
       />
 
       <div className="flex flex-1 min-w-0 flex-col">
@@ -1069,8 +1070,6 @@ export default function App() {
           isSyncingCloud={isSyncingCloud}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}
           onSignOut={() => void handleSignOut()}
-          isAiActive={geminiStatus.active}
-          onOpenAiModal={() => setIsGeminiModalOpen(true)}
         />
 
         <main className="flex-1 min-w-0 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
@@ -1080,7 +1079,7 @@ export default function App() {
               {user && !isEmailVerified && (
                 <div
                   role="status"
-                  className="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/8 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 rounded-xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/8 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-2">
                     <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -1094,7 +1093,7 @@ export default function App() {
                       type="button"
                       disabled={isCheckingVerification}
                       onClick={() => void handleCheckEmailVerification()}
-                      className="rounded-md bg-amber-200/80 px-2.5 py-1 font-semibold text-amber-950 transition-colors hover:bg-amber-300/80 disabled:opacity-50 dark:bg-amber-400/20 dark:text-amber-100 dark:hover:bg-amber-400/30 whitespace-nowrap"
+                      className="rounded-lg bg-amber-200/80 px-2.5 py-1 font-semibold text-amber-950 transition-colors hover:bg-amber-300/80 disabled:opacity-50 dark:bg-amber-400/20 dark:text-amber-100 dark:hover:bg-amber-400/30 whitespace-nowrap"
                     >
                       Já confirmei meu e-mail
                     </button>
@@ -1113,7 +1112,7 @@ export default function App() {
               {cloudNotice && (
                 <div
                   role="status"
-                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/8 dark:text-emerald-200"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/8 dark:text-emerald-200"
                 >
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -1133,7 +1132,7 @@ export default function App() {
               {cloudSyncError && (
                 <div
                   role="alert"
-                  className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-200"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/90 px-4 py-2.5 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
                 >
                   <div className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
@@ -1152,6 +1151,93 @@ export default function App() {
             </div>
           ) : null}
 
+          {/* Unified Practice Hub Mode Switcher (Por Assunto · Simulado Oficial · Caderno de Erros) */}
+          {isPracticeHub && (
+            <div className="mx-auto mb-6 max-w-4xl flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="Modos de prática"
+                data-testid="practice-mode-switcher"
+                className="inline-flex items-center rounded-xl border border-[#E7E5DF] bg-[#F2F0EB]/90 p-1 dark:border-[#1E222B] dark:bg-[#13161C]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'topic'}
+                  data-testid="practice-tab-topic"
+                  onClick={() => handleChangeView('topic')}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                    activeView === 'topic'
+                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
+                  }`}
+                >
+                  Por Assunto
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'exam'}
+                  data-testid="practice-tab-exam"
+                  onClick={() => handleChangeView('exam')}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                    activeView === 'exam'
+                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
+                  }`}
+                >
+                  Simulado Oficial
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'notebook'}
+                  data-testid="practice-tab-notebook"
+                  onClick={() => handleChangeView('notebook')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                    activeView === 'notebook'
+                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
+                  }`}
+                >
+                  <span>Caderno de Erros</span>
+                  {savedErrors.length > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums text-indigo-600 dark:text-indigo-400">
+                      {savedErrors.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {activeView === 'exam' && (
+                <div className="flex items-center gap-2.5">
+                  <span className="hidden sm:inline text-xs text-[#78716C] dark:text-[#8E96A8] tabular-nums">
+                    ENEM {selectedYear} · {DISCIPLINE_LABELS[selectedDiscipline]}
+                    {sniperMode ? ' · Sniper' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="open-exam-filters-btn"
+                    onClick={() => setIsExamFiltersOpen(true)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                      activeExamFiltersCount > 0
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100/80 dark:border-indigo-500/40 dark:bg-indigo-500/12 dark:text-indigo-200'
+                        : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#A3AAB8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Filtros</span>
+                    {activeExamFiltersCount > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums text-indigo-600 dark:text-indigo-300">
+                        · {activeExamFiltersCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {activeView === 'syllabus' ? (
             <SyllabusView
               completedTopicIds={completedSyllabusIds}
@@ -1167,11 +1253,14 @@ export default function App() {
               config={scheduleConfig}
               onChangeConfig={handleUpdateScheduleConfig}
               completedTopicIds={completedSyllabusIds}
+              syllabusOverallPercent={syllabusProgress.overall.percent}
+              syllabusHighIncidencePercent={syllabusProgress.highIncidence.percent}
               savedErrorsCount={savedErrors.length}
               onLearnTopic={handleOpenTopicTheory}
               onPracticeTopic={(topic) => handlePracticeOfficialTopic(topic)}
               onOpenNotebook={() => handleChangeView('notebook')}
               onOpenSyllabus={() => handleChangeView('syllabus')}
+              onDrawerOpenChange={setIsScheduleDrawerOpen}
             />
           ) : activeView === 'learn' ? (
             <LearnMasterView
@@ -1191,7 +1280,13 @@ export default function App() {
             />
           ) : activeView === 'topic' ? (
             <TopicPracticeView
-              isModalOpen={isAuthModalOpen || isGeminiModalOpen || mobileSidebarOpen}
+              isModalOpen={
+                isAuthModalOpen ||
+                isGeminiModalOpen ||
+                isExamFiltersOpen ||
+                isScheduleDrawerOpen ||
+                mobileSidebarOpen
+              }
               savedErrors={savedErrors}
               masteredTopics={masteredTopics}
               classifications={classifications}
@@ -1199,16 +1294,17 @@ export default function App() {
               onRecordAttempt={handleRecordAttempt}
               onToggleSaveError={handleToggleSaveErrorPayload}
               onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
+              onLearnTopic={handleOpenTopicTheory}
               onOpenAiModal={() => setIsGeminiModalOpen(true)}
               externalTopicRequest={externalTopicRequest}
             />
           ) : (
-            <div className="mx-auto max-w-4xl">
+            <div className="mx-auto max-w-4xl animate-stage-enter">
               {/* Fallback notice banner (only if external ENEM API fell back to local bank) */}
               {dataSource === 'fallback' && sourceNotice && (
                 <div
                   role="status"
-                  className="mb-6 flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/8 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
+                  className="mb-6 flex flex-col gap-2 rounded-xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/8 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -1227,38 +1323,38 @@ export default function App() {
 
               {isLoadingQuestions ? (
                 <div className="space-y-6 animate-pulse" aria-busy="true">
-                  <div className="space-y-3 border-b border-slate-200 dark:border-[#1E2738] pb-5">
-                    <div className="h-3.5 w-56 rounded bg-slate-200 dark:bg-[#182132]" />
-                    <div className="h-7 w-72 rounded bg-slate-200 dark:bg-[#1D273B]" />
-                    <div className="h-3.5 w-80 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+                  <div className="space-y-3 border-b border-[#E7E5DF] dark:border-[#1E222B] pb-5">
+                    <div className="h-3.5 w-56 rounded bg-[#E7E5DF] dark:bg-[#1B2029]" />
+                    <div className="h-7 w-72 rounded bg-[#E7E5DF] dark:bg-[#202631]" />
+                    <div className="h-3.5 w-80 rounded bg-[#EFECE6] dark:bg-[#181C24]" />
                   </div>
                   <div className="space-y-3">
-                    <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-[#161F2F]" />
-                    <div className="h-4 w-11/12 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
-                    <div className="h-4 w-4/5 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+                    <div className="h-4 w-full rounded bg-[#EFECE6] dark:bg-[#181C24]" />
+                    <div className="h-4 w-11/12 rounded bg-[#EFECE6] dark:bg-[#181C24]" />
+                    <div className="h-4 w-4/5 rounded bg-[#EFECE6] dark:bg-[#181C24]" />
                   </div>
                   <div className="space-y-2.5 pt-2">
                     {[1, 2, 3, 4, 5].map((n) => (
                       <div
                         key={n}
-                        className="h-14 w-full rounded-xl bg-white border border-slate-200 dark:bg-[#111725] dark:border-[#1E2738]"
+                        className="h-14 w-full rounded-xl bg-white border border-[#E7E5DF] dark:bg-[#13161C] dark:border-[#1E222B]"
                       />
                     ))}
                   </div>
                 </div>
               ) : !activeQuestion || !activeClassification ? (
-                <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-[#1E2738] dark:bg-[#101624]">
-                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                <div className="rounded-2xl border border-[#E7E5DF] bg-white px-6 py-12 text-center dark:border-[#1E222B] dark:bg-[#13161C]">
+                  <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                     Nenhuma questão encontrada para esses filtros
                   </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
+                  <p className="mx-auto mt-2 max-w-md text-sm text-[#57534E] dark:text-[#98A1B3]">
                     A combinação atual de Área, Nível TRI e Modo Sniper não retornou questões neste
                     caderno. Limpe os filtros ou selecione outra edição do ENEM.
                   </p>
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="mt-5 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+                    className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                   >
                     Limpar filtros
                   </button>
@@ -1319,6 +1415,51 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Subtle Celebratory Syllabus Toast */}
+      {syllabusToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="syllabus-toast"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-medium text-[#18181B] shadow-lg dark:border-emerald-500/35 dark:bg-[#13161C] dark:text-[#F4F5F7] animate-stage-enter"
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white animate-check-pop">
+            <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />
+          </span>
+          <span className="tabular-nums">{syllabusToast}</span>
+        </div>
+      )}
+
+      <ExamFiltersDrawer
+        isOpen={isExamFiltersOpen}
+        onClose={() => setIsExamFiltersOpen(false)}
+        exams={exams}
+        selectedYear={selectedYear}
+        onSelectYear={(year) => {
+          setSelectedYear(year);
+        }}
+        selectedDiscipline={selectedDiscipline}
+        onSelectDiscipline={(disc) => {
+          setSelectedDiscipline(disc);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+        }}
+        selectedTriLevel={selectedTriLevel}
+        onSelectTriLevel={(level) => {
+          setSelectedTriLevel(level);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+        }}
+        sniperMode={sniperMode}
+        onToggleSniperMode={() => {
+          setSniperMode((prev) => !prev);
+          setCurrentIndex(0);
+          resetQuestionInteraction();
+        }}
+        questionCountInFilter={filteredQuestions.length}
+        onResetFilters={handleResetFilters}
+      />
 
       <AuthModal
         isOpen={isAuthModalOpen}

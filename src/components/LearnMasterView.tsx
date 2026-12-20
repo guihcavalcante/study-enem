@@ -420,7 +420,7 @@ export function LearnMasterView({
   const progressPercent = currentStage * 25;
 
   return (
-    <div ref={stageTopRef} className="mx-auto max-w-4xl space-y-6 scroll-mt-20">
+    <div ref={stageTopRef} className="mx-auto max-w-4xl space-y-7 scroll-mt-20 animate-stage-enter">
       {/* =================================================================== */}
       {/* VIEW A: SELETOR DE ASSUNTO INTELIGENTE + HISTÓRICO DE DOMÍNIO       */}
       {/* =================================================================== */}
@@ -429,20 +429,19 @@ export function LearnMasterView({
           <section aria-label="Aprender e Dominar" className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="space-y-1.5">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-                  Aprender &amp; Dominar
+                <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7] sm:text-3xl">
+                  Estudar &amp; Dominar
                 </h1>
-                <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                <p className="max-w-2xl text-sm leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
                   Escolha qualquer assunto do ENEM para construir domínio real em 4 etapas — da
-                  intuição sem jargão à recuperação ativa e Técnica de Feynman — antes de partir
-                  para as questões oficiais.
+                  intuição sem jargão à recuperação ativa e Técnica de Feynman.
                 </p>
               </div>
 
               {masteredTopics.length > 0 && (
                 <div
                   data-testid="mastery-xp-summary"
-                  className="flex items-center gap-3 self-start sm:self-auto rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 dark:border-emerald-500/25 dark:bg-emerald-500/8 shrink-0"
+                  className="flex items-center gap-3 self-start sm:self-auto rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 dark:border-emerald-500/25 dark:bg-emerald-500/8 shrink-0"
                 >
                   <Award
                     className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0"
@@ -452,7 +451,7 @@ export function LearnMasterView({
                     <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {totalXp} XP
                     </div>
-                    <div className="text-[11px] text-emerald-800/80 dark:text-slate-400 tabular-nums">
+                    <div className="text-[11px] text-emerald-800/80 dark:text-[#98A1B3] tabular-nums">
                       {masteredTopics.length}{' '}
                       {masteredTopics.length === 1 ? 'tema concluído' : 'temas concluídos'}
                     </div>
@@ -469,7 +468,7 @@ export function LearnMasterView({
               >
                 <div className="relative flex-1 min-w-0">
                   <Search
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A8A29E] dark:text-[#6B7280]"
                     aria-hidden="true"
                   />
                   <input
@@ -492,7 +491,7 @@ export function LearnMasterView({
                     onKeyDown={handleInputKeyDown}
                     placeholder='Ex: "Progressão Aritmética", "Eletroquímica", "Era Vargas", "Figuras de Linguagem"...'
                     aria-label="Digite o assunto do ENEM que você quer aprender e dominar"
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-[#253147] dark:bg-[#111725] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400"
+                    className="h-12 w-full rounded-xl border border-[#E7E5DF] bg-white pl-10 pr-4 text-sm text-[#18181B] placeholder:text-[#A8A29E] focus:border-indigo-500 focus:outline-none dark:border-[#222731] dark:bg-[#13161C] dark:text-[#F4F5F7] dark:placeholder:text-[#6B7280] dark:focus:border-indigo-400"
                   />
                 </div>
 
@@ -500,7 +499,7 @@ export function LearnMasterView({
                   type="submit"
                   disabled={!queryInput.trim()}
                   data-testid="learn-topic-submit"
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 dark:disabled:bg-[#1C2638] dark:disabled:text-slate-500 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:bg-[#E7E5DF] disabled:text-[#A8A29E] disabled:cursor-not-allowed dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400 dark:disabled:bg-[#1B2029] dark:disabled:text-[#5B6374] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   <Brain className="h-4 w-4" aria-hidden="true" />
                   <span>Iniciar Trilha</span>
@@ -513,9 +512,9 @@ export function LearnMasterView({
                   role="listbox"
                   data-testid="learn-autocomplete-list"
                   aria-label="Assuntos reais do ENEM disponíveis para estudo"
-                  className="absolute left-0 right-0 sm:right-[156px] top-[54px] z-20 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-[#26344D] dark:bg-[#0F1624] dark:shadow-2xl"
+                  className="absolute left-0 right-0 sm:right-[156px] top-[54px] z-20 overflow-hidden rounded-xl border border-[#E7E5DF] bg-white shadow-xl dark:border-[#252A35] dark:bg-[#13161C] dark:shadow-2xl"
                 >
-                  <div className="divide-y divide-slate-100 dark:divide-[#1A2336] max-h-72 overflow-y-auto">
+                  <div className="divide-y divide-[#F2F0EB] dark:divide-[#1C2029] max-h-72 overflow-y-auto">
                     {autocompleteSuggestions.map((item, idx) => {
                       const isHighlighted = idx === highlightedIndex;
                       const isMastered = masteredByKey.has(makeMasteryTopicKey(item.topic));
@@ -532,8 +531,8 @@ export function LearnMasterView({
                           onMouseEnter={() => setHighlightedIndex(idx)}
                           className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
                             isHighlighted
-                              ? 'bg-sky-50 text-sky-950 dark:bg-sky-500/15 dark:text-white'
-                              : 'text-slate-800 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-[#151F32]'
+                              ? 'bg-indigo-50 text-indigo-950 dark:bg-indigo-500/15 dark:text-[#F4F5F7]'
+                              : 'text-[#18181B] hover:bg-[#F8F7F4] dark:text-[#E2E6EE] dark:hover:bg-[#171B22]'
                           }`}
                         >
                           <div className="min-w-0">
@@ -546,11 +545,11 @@ export function LearnMasterView({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] text-[#78716C] dark:text-[#8E96A8]">
                               {AREA_SHORT_LABELS[item.area]} · {item.minYear}–{item.maxYear}
                             </div>
                           </div>
-                          <span className="font-mono text-xs tabular-nums text-sky-600 dark:text-sky-300 shrink-0">
+                          <span className="font-mono text-xs tabular-nums text-indigo-600 dark:text-indigo-400 shrink-0">
                             {item.count} {item.count === 1 ? 'questão' : 'questões'}
                           </span>
                         </button>
@@ -568,14 +567,14 @@ export function LearnMasterView({
           <section
             aria-label="Meu Histórico de Domínio"
             data-testid="mastery-history-panel"
-            className="rounded-2xl border border-slate-200 bg-white dark:border-[#1E2738] dark:bg-[#101624] overflow-hidden"
+            className="rounded-2xl border border-[#E7E5DF] bg-white dark:border-[#1E222B] dark:bg-[#13161C] overflow-hidden"
           >
             <button
               type="button"
               onClick={() => setIsHistoryExpanded((prev) => !prev)}
               aria-expanded={isHistoryExpanded}
               data-testid="mastery-history-toggle"
-              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-50/80 dark:hover:bg-[#141D2E]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-500"
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#171B22]/70 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-600"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <History
@@ -584,7 +583,7 @@ export function LearnMasterView({
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                    <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                       Meu Histórico de Domínio
                     </h2>
                     <span className="font-mono text-xs tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -593,7 +592,7 @@ export function LearnMasterView({
                       {masteredTopics.length > 0 ? ` · ${totalXp} XP` : ''}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[11px] text-[#78716C] dark:text-[#8E96A8] truncate">
                     {isCloudSignedIn
                       ? 'Sincronizado na nuvem · Revise qualquer aula ou aprofunde com questões avançadas'
                       : 'Salvo neste navegador · Entre na conta para sincronizar entre dispositivos'}
@@ -602,7 +601,7 @@ export function LearnMasterView({
               </div>
 
               <ChevronDown
-                className={`h-4 w-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                className={`h-4 w-4 text-[#A8A29E] shrink-0 transition-transform duration-200 ${
                   isHistoryExpanded ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
@@ -610,16 +609,16 @@ export function LearnMasterView({
             </button>
 
             {isHistoryExpanded && (
-              <div className="border-t border-slate-200 px-5 pb-5 pt-4 dark:border-[#1E2738]">
+              <div className="border-t border-[#E7E5DF] px-5 pb-5 pt-4 dark:border-[#1E222B]">
                 {sortedMasteredTopics.length === 0 ? (
                   <div
                     data-testid="mastery-history-empty"
                     className="py-4 text-center space-y-1.5"
                   >
-                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    <p className="text-sm font-medium text-[#18181B] dark:text-[#F4F5F7]">
                       Nenhum tema concluído ainda
                     </p>
-                    <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mx-auto max-w-md text-xs leading-relaxed text-[#78716C] dark:text-[#8E96A8]">
                       Finalize as 4 etapas de qualquer trilha abaixo para registrar sua evolução por
                       tema, revisar aulas instantaneamente e desbloquear o modo de aprofundamento.
                     </p>
@@ -643,8 +642,8 @@ export function LearnMasterView({
                               onClick={() => setHistoryAreaFilter(tab.id)}
                               className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                                 isActive
-                                  ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-100'
-                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'
+                                  ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                  : 'border-[#E7E5DF] bg-[#F8F7F4] text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#101319] dark:text-[#8E96A8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]'
                               }`}
                             >
                               {tab.label}
@@ -655,13 +654,13 @@ export function LearnMasterView({
                     )}
 
                     {filteredMasteredHistory.length === 0 ? (
-                      <p className="py-3 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="py-3 text-xs text-[#78716C] dark:text-[#8E96A8]">
                         Nenhum tema concluído nesta área do conhecimento ainda.
                       </p>
                     ) : (
                       <div
                         data-testid="mastery-history-list"
-                        className="divide-y divide-slate-100 dark:divide-[#1A2336]"
+                        className="divide-y divide-[#F2F0EB] dark:divide-[#1C2029]"
                       >
                         {filteredMasteredHistory.map((entry) => (
                           <div
@@ -672,17 +671,17 @@ export function LearnMasterView({
                             <button
                               type="button"
                               onClick={() => void launchMasteryTrail(entry.topic, entry.discipline)}
-                              className="group flex items-start gap-2.5 min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 rounded-lg"
+                              className="group flex items-start gap-2.5 min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 rounded-lg"
                             >
                               <CheckCircle2
                                 className="mt-0.5 h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                                 aria-hidden="true"
                               />
                               <div className="min-w-0">
-                                <div className="text-sm font-semibold text-slate-900 group-hover:text-sky-700 dark:text-white dark:group-hover:text-sky-300 transition-colors truncate">
+                                <div className="text-sm font-semibold text-[#18181B] group-hover:text-indigo-600 dark:text-[#F4F5F7] dark:group-hover:text-indigo-400 transition-colors truncate">
                                   {entry.topic}
                                 </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#78716C] dark:text-[#8E96A8] tabular-nums">
                                   <span>{AREA_SHORT_LABELS[entry.discipline]}</span>
                                   <span aria-hidden="true">·</span>
                                   <span>{formatMasteryDate(entry.masteredAt)}</span>
@@ -706,7 +705,7 @@ export function LearnMasterView({
                                 onClick={() =>
                                   void launchMasteryTrail(entry.topic, entry.discipline)
                                 }
-                                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-[#253147] dark:bg-[#131B2B] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white whitespace-nowrap"
+                                className="rounded-lg border border-[#E7E5DF] bg-[#F8F7F4] px-3 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#171B22] dark:text-[#A3AAB8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7] whitespace-nowrap"
                               >
                                 Revisar aula
                               </button>
@@ -716,7 +715,7 @@ export function LearnMasterView({
                                 onClick={() =>
                                   onPracticeOfficialTopic(entry.topic, { preferAdvanced: true })
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-100 dark:border-sky-400/35 dark:bg-sky-500/12 dark:text-sky-200 dark:hover:border-sky-400 dark:hover:text-white whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100/80 dark:border-indigo-500/35 dark:bg-indigo-500/12 dark:text-indigo-300 dark:hover:bg-indigo-500/20 whitespace-nowrap"
                               >
                                 <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Aprofundar no Tema</span>
@@ -739,10 +738,10 @@ export function LearnMasterView({
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                   Temas de maior incidência no ENEM
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-[#78716C] dark:text-[#8E96A8] mt-0.5">
                   {semanticIndex
                     ? `Sincronizado com ${semanticIndex.totalQuestions} questões oficiais pré-classificadas.`
                     : 'Selecione qualquer assunto para iniciar a trilha cognitiva.'}
@@ -765,8 +764,8 @@ export function LearnMasterView({
                       onClick={() => setAreaFilter(tab.id)}
                       className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                         isActive
-                          ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-100'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'
+                          ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-500/15 dark:text-indigo-200'
+                          : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#8E96A8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]'
                       }`}
                     >
                       {tab.label}
@@ -782,13 +781,13 @@ export function LearnMasterView({
                 return (
                   <div
                     key={area}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E2738] dark:bg-[#101624] space-y-3.5"
+                    className="rounded-2xl border border-[#E7E5DF] bg-white p-5 dark:border-[#1E222B] dark:bg-[#13161C] space-y-3.5"
                   >
-                    <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-[#1A2336]">
-                      <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                    <div className="flex items-baseline justify-between gap-2 border-b border-[#F2F0EB] pb-2.5 dark:border-[#1C2029]">
+                      <h3 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                         {AREA_SHORT_LABELS[area]}
                       </h3>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] text-[#78716C] dark:text-[#8E96A8]">
                         Alta incidência na prova
                       </span>
                     </div>
@@ -801,19 +800,19 @@ export function LearnMasterView({
                             key={`${area}-${item.topic}`}
                             type="button"
                             onClick={() => void launchMasteryTrail(item.topic, item.area)}
-                            className={`group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                            className={`group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                               mastered
-                                ? 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-300 hover:bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-500/8 dark:hover:border-emerald-400/60'
-                                : 'border-slate-200 bg-slate-50/70 hover:border-sky-300 hover:bg-sky-50/40 dark:border-[#202B3F] dark:bg-[#131B2B] dark:hover:border-sky-400/60 dark:hover:bg-[#172136]'
+                                ? 'border-emerald-200/80 bg-emerald-50/50 hover:border-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/6 dark:hover:border-emerald-400/50'
+                                : 'border-[#E7E5DF]/90 bg-[#F8F7F4]/60 hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-[#1E222B] dark:bg-[#101319] dark:hover:border-indigo-400/50 dark:hover:bg-[#161A23]'
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="text-sm font-medium text-slate-900 group-hover:text-sky-900 dark:text-slate-100 dark:group-hover:text-white truncate">
+                              <div className="text-sm font-medium text-[#18181B] group-hover:text-indigo-700 dark:text-[#F4F5F7] dark:group-hover:text-indigo-300 truncate transition-colors">
                                 {item.topic}
                               </div>
-                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#78716C] dark:text-[#8E96A8] mt-0.5">
                                 {item.count > 0 ? (
-                                  <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                                  <span className="font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
                                     {item.count} {item.count === 1 ? 'questão' : 'questões'}
                                   </span>
                                 ) : (
@@ -833,7 +832,7 @@ export function LearnMasterView({
                               </div>
                             </div>
                             <ArrowRight
-                              className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600 dark:text-slate-500 dark:group-hover:text-sky-400"
+                              className="h-3.5 w-3.5 shrink-0 text-[#A8A29E] transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:text-[#5B6374] dark:group-hover:text-indigo-400"
                               aria-hidden="true"
                             />
                           </button>
@@ -852,24 +851,24 @@ export function LearnMasterView({
       {/* VIEW B: TRILHA DE DOMÍNIO COGNITIVO EM 4 ETAPAS                     */}
       {/* =================================================================== */}
       {requestedTopic && (
-        <div className="space-y-6">
+        <div className="space-y-6 animate-stage-enter">
           {/* Cabeçalho da Trilha + Barra de Progresso Visual */}
           <header className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleBackToSelector}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#78716C] transition-colors hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Trocar assunto</span>
               </button>
 
               {trail && (
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-[#78716C] dark:text-[#8E96A8]">
                   <span>{DISCIPLINE_LABELS[trail.discipline]}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-sky-600 dark:text-sky-300">
+                  <span className="font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
                     Etapa {currentStage} de 4
                   </span>
                   {loadedFromCache && (
@@ -877,7 +876,7 @@ export function LearnMasterView({
                       <span aria-hidden="true">·</span>
                       <span
                         data-testid="lesson-cache-indicator"
-                        className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300/90"
+                        className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400/90"
                       >
                         Carregada do cache
                       </span>
@@ -889,10 +888,10 @@ export function LearnMasterView({
                     onClick={() =>
                       void launchMasteryTrail(requestedTopic, trail.discipline, true)
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-sky-300 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-300 dark:hover:border-sky-400/55 dark:hover:text-white whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E5DF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#57534E] transition-colors hover:border-indigo-300 hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#A3AAB8] dark:hover:border-indigo-400/50 dark:hover:text-[#F4F5F7] whitespace-nowrap"
                   >
                     <RefreshCw
-                      className="h-3 w-3 text-sky-600 dark:text-sky-400"
+                      className="h-3 w-3 text-indigo-600 dark:text-indigo-400"
                       aria-hidden="true"
                     />
                     <span>Regenerar aula com IA</span>
@@ -904,12 +903,12 @@ export function LearnMasterView({
             <div className="space-y-1.5">
               <h1
                 data-testid="mastery-active-topic"
-                className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl"
+                className="font-display text-2xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7] sm:text-3xl"
               >
                 {trail?.topic ?? requestedTopic}
               </h1>
               {trail && (
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
                   {trail.tagline}
                 </p>
               )}
@@ -919,7 +918,7 @@ export function LearnMasterView({
             {trail && (
               <div className="space-y-3 pt-1">
                 <div
-                  className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#1A2334]"
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-[#E7E5DF] dark:bg-[#1E222B]"
                   role="progressbar"
                   aria-valuenow={progressPercent}
                   aria-valuemin={0}
@@ -930,7 +929,7 @@ export function LearnMasterView({
                     className={`h-full rounded-full transition-all duration-300 ${
                       currentStage === 4
                         ? 'bg-emerald-500 dark:bg-emerald-400'
-                        : 'bg-sky-600 dark:bg-sky-400'
+                        : 'bg-indigo-600 dark:bg-indigo-500'
                     }`}
                     style={{ width: `${progressPercent}%` }}
                   />
@@ -955,14 +954,14 @@ export function LearnMasterView({
                         aria-current={isActive ? 'step' : undefined}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
                           isActive && item.step === 4
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-400/70 dark:bg-emerald-500/15 dark:text-emerald-100'
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-400/60 dark:bg-emerald-500/15 dark:text-emerald-100'
                             : isActive
-                              ? 'border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-400/65 dark:bg-sky-500/12 dark:text-white'
+                              ? 'border-indigo-300 bg-indigo-50 text-indigo-950 dark:border-indigo-500/60 dark:bg-indigo-500/12 dark:text-[#F4F5F7]'
                               : isCompleted
-                                ? 'border-emerald-200 bg-emerald-50/50 text-emerald-800 hover:border-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/8 dark:text-emerald-200 dark:hover:border-emerald-400/50'
+                                ? 'border-emerald-200/80 bg-emerald-50/40 text-emerald-800 hover:border-emerald-300 dark:border-emerald-500/25 dark:bg-emerald-500/6 dark:text-emerald-300 dark:hover:border-emerald-400/45'
                                 : isLocked
-                                  ? 'border-slate-200 bg-slate-100/70 text-slate-400 cursor-not-allowed dark:border-[#1A2336] dark:bg-[#0F1522] dark:text-slate-600'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200'
+                                  ? 'border-[#E7E5DF]/70 bg-[#F2F0EB]/60 text-[#A8A29E] cursor-not-allowed dark:border-[#181C24] dark:bg-[#101319] dark:text-[#525866]'
+                                  : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#1E222B] dark:bg-[#13161C] dark:text-[#8E96A8] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]'
                         }`}
                       >
                         <span
@@ -970,10 +969,10 @@ export function LearnMasterView({
                             isActive && item.step === 4
                               ? 'text-emerald-700 dark:text-emerald-300'
                               : isActive
-                                ? 'text-sky-700 dark:text-sky-300'
+                                ? 'text-indigo-600 dark:text-indigo-400'
                                 : isCompleted
                                   ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-400 dark:text-slate-500'
+                                  : 'text-[#A8A29E] dark:text-[#5B6374]'
                           }`}
                         >
                           0{item.step}.
@@ -994,24 +993,24 @@ export function LearnMasterView({
               role="status"
               aria-busy="true"
               data-testid="mastery-loading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-5"
+              className="rounded-2xl border border-[#E7E5DF] bg-white p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-5"
             >
-              <div className="flex items-center gap-3 text-sm text-sky-700 dark:text-sky-300">
+              <div className="flex items-center gap-3 text-sm text-indigo-700 dark:text-indigo-300">
                 <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                 <span>
                   Construindo a trilha cognitiva em 4 etapas para{' '}
-                  <strong className="text-slate-900 dark:text-white">{requestedTopic}</strong>...
+                  <strong className="text-[#18181B] dark:text-[#F4F5F7]">{requestedTopic}</strong>...
                 </span>
               </div>
               <div className="space-y-3 animate-pulse">
-                <div className="h-4 w-3/4 rounded bg-slate-200 dark:bg-[#182132]" />
-                <div className="h-4 w-full rounded bg-slate-200/80 dark:bg-[#161F2F]" />
-                <div className="h-4 w-5/6 rounded bg-slate-200/80 dark:bg-[#161F2F]" />
+                <div className="h-4 w-3/4 rounded bg-[#E7E5DF] dark:bg-[#1B2029]" />
+                <div className="h-4 w-full rounded bg-[#EFECE6] dark:bg-[#181C24]" />
+                <div className="h-4 w-5/6 rounded bg-[#EFECE6] dark:bg-[#181C24]" />
                 <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
                   {[1, 2, 3, 4].map((n) => (
                     <div
                       key={n}
-                      className="h-20 rounded-xl border border-slate-200 bg-slate-50 dark:border-[#1E2738] dark:bg-[#111725]"
+                      className="h-20 rounded-xl border border-[#E7E5DF] bg-[#F8F7F4] dark:border-[#1E222B] dark:bg-[#101319]"
                     />
                   ))}
                 </div>
@@ -1023,7 +1022,7 @@ export function LearnMasterView({
           {!isGenerating && generationError && (
             <div
               role="alert"
-              className="rounded-2xl border border-rose-200 bg-rose-50 p-6 dark:border-rose-500/35 dark:bg-rose-500/10 space-y-4"
+              className="rounded-2xl border border-rose-200 bg-rose-50/90 p-6 dark:border-rose-500/30 dark:bg-rose-500/10 space-y-4"
             >
               <div className="flex items-start gap-3 text-sm text-rose-900 dark:text-rose-200">
                 <AlertCircle
@@ -1044,7 +1043,7 @@ export function LearnMasterView({
                 <button
                   type="button"
                   onClick={() => void launchMasteryTrail(requestedTopic, undefined, true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Tentar novamente</span>
@@ -1053,9 +1052,9 @@ export function LearnMasterView({
                   <button
                     type="button"
                     onClick={onOpenAiModal}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-400 hover:text-slate-900 dark:border-[#2A3750] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-sky-400 dark:hover:text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E5DF] bg-white px-4 py-2 text-xs font-medium text-[#57534E] transition-colors hover:border-indigo-400 hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#C9D0DE] dark:hover:border-indigo-400 dark:hover:text-[#F4F5F7]"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                     <span>Configurar Chave IA</span>
                   </button>
                 )}
@@ -1070,34 +1069,34 @@ export function LearnMasterView({
             <section
               aria-label="Etapa 1: Mapa Mental e Intuição"
               data-testid="mastery-stage-1"
-              className="space-y-5"
+              className="space-y-5 animate-stage-enter"
             >
               {/* Intuição sem Jargão + Analogia do Cotidiano */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-5">
+              <div className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-5">
                 <div className="space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                     <Lightbulb className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>01. Intuição sem jargão — o porquê disso existir</span>
                   </div>
-                  <p className="text-[15px] leading-relaxed text-slate-800 dark:text-slate-100">
+                  <p className="text-[15px] leading-relaxed text-[#27272A] dark:text-[#E2E6EE]">
                     {trail.stage1.intuition}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 dark:border-[#223047] dark:bg-[#131C2D] space-y-1.5">
-                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 dark:border-[#252A35] dark:bg-[#171B22] space-y-1.5">
+                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-400">
                     Analogia prática · {trail.stage1.everydayAnalogy.title}
                   </div>
-                  <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                  <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C9D0DE]">
                     {trail.stage1.everydayAnalogy.description}
                   </p>
                 </div>
               </div>
 
               {/* Mapa Mental Visual Estruturado */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  <Compass className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <div className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#57534E] dark:text-[#C9D0DE]">
+                  <Compass className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
                   <span>Mapa Mental Estruturado</span>
                 </div>
 
@@ -1105,17 +1104,17 @@ export function LearnMasterView({
                   {trail.stage1.mentalMapNodes.map((node, index) => (
                     <div
                       key={`${node.concept}-${index}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#202C42] dark:bg-[#121A2B] space-y-1.5"
+                      className="rounded-xl border border-[#E7E5DF] bg-[#F8F7F4]/70 p-4 dark:border-[#1E222B] dark:bg-[#101319] space-y-1.5"
                     >
                       <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
+                        <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                           0{index + 1}.
                         </span>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        <h3 className="text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                           {node.concept}
                         </h3>
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      <p className="text-xs leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
                         {node.connection}
                       </p>
                     </div>
@@ -1124,26 +1123,26 @@ export function LearnMasterView({
               </div>
 
               {/* Card "Como o ENEM realmente cobra isso" */}
-              <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-5 sm:p-6 dark:border-sky-500/30 dark:bg-[#10192A] space-y-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+              <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5 sm:p-6 dark:border-indigo-500/25 dark:bg-[#131620] space-y-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
                   <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Como o ENEM realmente cobra isso</span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="space-y-1.5">
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
+                    <h3 className="text-xs font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                       Padrão da banca INEP
                     </h3>
-                    <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C9D0DE]">
                       {trail.stage1.howEnemCharges.pattern}
                     </p>
                   </div>
-                  <div className="space-y-1.5 md:border-l md:border-sky-200 md:dark:border-[#22314A] md:pl-4">
-                    <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <div className="space-y-1.5 md:border-l md:border-indigo-200/80 md:dark:border-[#222735] md:pl-4">
+                    <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                       Pegadinha clássica para evitar
                     </h3>
-                    <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C9D0DE]">
                       {trail.stage1.howEnemCharges.classicTrap}
                     </p>
                   </div>
@@ -1156,7 +1155,7 @@ export function LearnMasterView({
                   type="button"
                   data-testid="mastery-next-stage-1"
                   onClick={() => handleGoToStage(2)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   <span>Avançar: Pilares &amp; Fórmulas sem Decoreba</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1172,11 +1171,11 @@ export function LearnMasterView({
             <section
               aria-label="Etapa 2: Pilares e Fórmulas sem Decoreba"
               data-testid="mastery-stage-2"
-              className="space-y-5"
+              className="space-y-5 animate-stage-enter"
             >
               {/* 3 Pilares/Fórmulas Quebrados Peça por Peça */}
               <div className="space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                   <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>02. Os pilares essenciais destrinchados peça por peça</span>
                 </div>
@@ -1184,22 +1183,22 @@ export function LearnMasterView({
                 {trail.stage2.pillars.map((pillar, idx) => (
                   <article
                     key={`${pillar.title}-${idx}`}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4"
+                    className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-4"
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                        <span className="font-mono text-xs text-sky-600 dark:text-sky-400 mr-2">
+                      <h2 className="font-display text-base font-semibold text-[#18181B] dark:text-[#F4F5F7]">
+                        <span className="font-mono text-xs text-indigo-600 dark:text-indigo-400 mr-2">
                           0{idx + 1}.
                         </span>
                         {pillar.title}
                       </h2>
                     </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm sm:text-base text-sky-800 dark:border-[#24324A] dark:bg-[#0C121E] dark:text-sky-200 overflow-x-auto">
+                    <div className="rounded-xl border border-[#E7E5DF] bg-[#F8F7F4] px-4 py-3 font-mono text-sm sm:text-base text-indigo-800 dark:border-[#222731] dark:bg-[#0D0F13] dark:text-indigo-300 overflow-x-auto">
                       {pillar.expression}
                     </div>
 
-                    <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C9D0DE]">
                       {pillar.explanation}
                     </p>
 
@@ -1208,12 +1207,12 @@ export function LearnMasterView({
                         {pillar.parts.map((part, partIdx) => (
                           <div
                             key={`${part.symbol}-${partIdx}`}
-                            className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-[#1C2638] dark:bg-[#131B2B]"
+                            className="flex items-start gap-2.5 rounded-lg border border-[#E7E5DF] bg-[#F8F7F4]/70 px-3 py-2 text-xs dark:border-[#1E222B] dark:bg-[#101319]"
                           >
-                            <span className="font-mono font-semibold text-sky-700 dark:text-sky-300 shrink-0">
+                            <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
                               {part.symbol}
                             </span>
-                            <span className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                            <span className="text-[#57534E] dark:text-[#98A1B3] leading-relaxed">
                               {part.meaning}
                             </span>
                           </div>
@@ -1225,23 +1224,23 @@ export function LearnMasterView({
               </div>
 
               {/* Exemplo Resolvido Comentado Passo a Passo */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4">
+              <div className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-4">
                 <div className="space-y-1">
                   <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     Exemplo Resolvido Comentado
                   </div>
-                  <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+                  <p className="text-sm leading-relaxed text-[#18181B] dark:text-[#F4F5F7]">
                     {trail.stage2.workedExample.scenario}
                   </p>
                 </div>
 
-                <ol className="divide-y divide-slate-100 dark:divide-[#1A2336]">
+                <ol className="divide-y divide-[#F2F0EB] dark:divide-[#1C2029]">
                   {trail.stage2.workedExample.steps.map((step, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-3 py-3 first:pt-1 last:pb-1 text-sm text-slate-700 dark:text-slate-200"
+                      className="flex items-start gap-3 py-3 first:pt-1 last:pb-1 text-sm text-[#57534E] dark:text-[#C9D0DE]"
                     >
-                      <span className="font-mono text-xs font-semibold text-sky-600 dark:text-sky-400 tabular-nums mt-0.5 shrink-0">
+                      <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums mt-0.5 shrink-0">
                         0{idx + 1}.
                       </span>
                       <span className="leading-relaxed">{step}</span>
@@ -1249,7 +1248,7 @@ export function LearnMasterView({
                   ))}
                 </ol>
 
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/8 dark:text-emerald-100">
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-500/25 dark:bg-emerald-500/8 dark:text-emerald-100">
                   <span className="font-semibold text-emerald-800 dark:text-emerald-300 mr-1.5">
                     Conclusão:
                   </span>
@@ -1262,7 +1261,7 @@ export function LearnMasterView({
                 <button
                   type="button"
                   onClick={() => handleGoToStage(1)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-slate-500 dark:hover:text-white"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E7E5DF] bg-white px-4 py-2.5 text-sm font-medium text-[#57534E] transition-colors hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#C9D0DE] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Voltar para Intuição</span>
@@ -1272,7 +1271,7 @@ export function LearnMasterView({
                   type="button"
                   data-testid="mastery-next-stage-2"
                   onClick={() => handleGoToStage(3)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
                   <span>Avançar: Check-up de Recuperação Ativa</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1288,16 +1287,16 @@ export function LearnMasterView({
             <section
               aria-label="Etapa 3: Check-up de Recuperação Ativa e Técnica de Feynman"
               data-testid="mastery-stage-3"
-              className="space-y-5"
+              className="space-y-5 animate-stage-enter"
             >
               {/* 2 Perguntas Conceituais Rápidas */}
               <div className="space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                     <Brain className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>03. Mini-Desafio de Recuperação Ativa</span>
                   </div>
-                  <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8]">
                     {answeredRecallCount}/{recallQuestions.length} respondidas
                   </span>
                 </div>
@@ -1311,13 +1310,13 @@ export function LearnMasterView({
                     <article
                       key={q.id}
                       data-testid={`recall-question-${qIdx + 1}`}
-                      className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4"
+                      className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-4"
                     >
                       <div className="space-y-1">
-                        <span className="font-mono text-xs font-semibold text-sky-600 dark:text-sky-400">
+                        <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                           Desafio 0{qIdx + 1}
                         </span>
-                        <h2 className="text-[15px] font-medium leading-relaxed text-slate-900 dark:text-white">
+                        <h2 className="text-[15px] font-medium leading-relaxed text-[#18181B] dark:text-[#F4F5F7]">
                           {q.question}
                         </h2>
                       </div>
@@ -1328,17 +1327,17 @@ export function LearnMasterView({
                           const isRightOption = opt.letter === q.correctLetter;
 
                           let stateClasses =
-                            'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-sky-300 hover:bg-sky-50/50 dark:border-[#222E44] dark:bg-[#121A2B] dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:bg-[#162034]';
+                            'border-[#E7E5DF] bg-[#F8F7F4]/70 text-[#27272A] hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-[#222731] dark:bg-[#101319] dark:text-[#E2E6EE] dark:hover:border-indigo-400/50 dark:hover:bg-[#161A23]';
                           if (isAnswered) {
                             if (isRightOption) {
                               stateClasses =
-                                'border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-500/60 dark:bg-emerald-500/12 dark:text-emerald-100';
+                                'border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-500/55 dark:bg-emerald-500/12 dark:text-emerald-100';
                             } else if (isSelected && !isRightOption) {
                               stateClasses =
-                                'border-rose-400 bg-rose-50 text-rose-950 dark:border-rose-500/60 dark:bg-rose-500/12 dark:text-rose-100';
+                                'border-rose-400 bg-rose-50 text-rose-950 dark:border-rose-500/55 dark:bg-rose-500/12 dark:text-rose-100';
                             } else {
                               stateClasses =
-                                'border-slate-200/80 bg-slate-50 text-slate-400 opacity-75 dark:border-[#1A2336] dark:bg-[#0F1522] dark:text-slate-500';
+                                'border-[#E7E5DF]/70 bg-[#F8F7F4] text-[#A8A29E] opacity-70 dark:border-[#181C24] dark:bg-[#0F1218] dark:text-[#5B6374]';
                             }
                           }
 
@@ -1371,7 +1370,7 @@ export function LearnMasterView({
                         >
                           {isCorrect ? (
                             <CheckCircle2
-                              className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                              className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 animate-check-pop"
                               aria-hidden="true"
                             />
                           ) : (
@@ -1389,18 +1388,18 @@ export function LearnMasterView({
               </div>
 
               {/* Técnica de Feynman (Opcional — +50 XP Bônus com avaliação ao vivo pelo Gemini) */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E2738] dark:bg-[#101624] space-y-4">
+              <div className="rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#13161C] space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
                     <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Técnica de Feynman (Opcional · +50 XP Bônus)</span>
                   </div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[11px] text-[#78716C] dark:text-[#8E96A8]">
                     Avaliação imediata pela IA
                   </span>
                 </div>
 
-                <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C9D0DE]">
                   {trail.stage3.feynmanPrompt}
                 </p>
 
@@ -1416,18 +1415,18 @@ export function LearnMasterView({
                     value={feynmanText}
                     onChange={(e) => setFeynmanText(e.target.value)}
                     placeholder="Explique em 1 ou 2 linhas como se estivesse ensinando um amigo..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-[#253147] dark:bg-[#0C121E] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400 resize-y"
+                    className="w-full rounded-xl border border-[#E7E5DF] bg-[#F8F7F4] px-4 py-3 text-sm text-[#18181B] placeholder:text-[#A8A29E] focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-[#222731] dark:bg-[#0D0F13] dark:text-[#F4F5F7] dark:placeholder:text-[#6B7280] dark:focus:border-indigo-400 resize-y"
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-[11px] text-slate-500 tabular-nums">
+                    <span className="text-[11px] text-[#78716C] tabular-nums dark:text-[#8E96A8]">
                       {feynmanText.length}/420 caracteres
                     </span>
                     <button
                       type="submit"
                       data-testid="feynman-submit"
                       disabled={feynmanText.trim().length < 10 || isEvaluatingFeynman}
-                      className="inline-flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 py-2 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed dark:border-sky-400/50 dark:bg-sky-500/15 dark:text-sky-100 dark:hover:bg-sky-500/25 dark:disabled:border-[#202A3C] dark:disabled:bg-[#121927] dark:disabled:text-slate-500"
+                      className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:border-[#E7E5DF] disabled:bg-[#F2F0EB] disabled:text-[#A8A29E] disabled:cursor-not-allowed dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25 dark:disabled:border-[#1E222B] dark:disabled:bg-[#13161C] dark:disabled:text-[#5B6374]"
                     >
                       {isEvaluatingFeynman ? (
                         <>
@@ -1437,7 +1436,7 @@ export function LearnMasterView({
                       ) : (
                         <>
                           <Sparkles
-                            className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300"
+                            className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400"
                             aria-hidden="true"
                           />
                           <span>Avaliar minha explicação</span>
@@ -1478,7 +1477,7 @@ export function LearnMasterView({
                         }`}
                         aria-hidden="true"
                       />
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      <h3 className="text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                         {feynmanEval.headline}
                       </h3>
                     </div>
@@ -1488,22 +1487,22 @@ export function LearnMasterView({
                         <div className="font-semibold text-emerald-700 dark:text-emerald-300">
                           O que você acertou
                         </div>
-                        <p className="text-slate-700 dark:text-slate-200">
+                        <p className="text-[#57534E] dark:text-[#C9D0DE]">
                           {feynmanEval.whatYouNailed}
                         </p>
                       </div>
                       <div className="space-y-1">
-                        <div className="font-semibold text-amber-700 dark:text-amber-300">
+                        <div className="font-semibold text-amber-700 dark:text-amber-400">
                           Ajuste fino / Lacuna
                         </div>
-                        <p className="text-slate-700 dark:text-slate-200">
+                        <p className="text-[#57534E] dark:text-[#C9D0DE]">
                           {feynmanEval.gapOrRefinement}
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-700 dark:border-[#223047] dark:bg-[#0E1524] dark:text-slate-300">
-                      <span className="font-semibold text-sky-700 dark:text-sky-300 mr-1.5">
+                    <div className="rounded-lg border border-[#E7E5DF] bg-white px-3.5 py-2.5 text-xs text-[#57534E] dark:border-[#222731] dark:bg-[#0D0F13] dark:text-[#C9D0DE]">
+                      <span className="font-semibold text-indigo-700 dark:text-indigo-400 mr-1.5">
                         Síntese modelo:
                       </span>
                       {feynmanEval.suggestedModelAnswer}
@@ -1517,7 +1516,7 @@ export function LearnMasterView({
                 <button
                   type="button"
                   onClick={() => handleGoToStage(2)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-slate-500 dark:hover:text-white"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E7E5DF] bg-white px-4 py-2.5 text-sm font-medium text-[#57534E] transition-colors hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#C9D0DE] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7]"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   <span>Voltar para Pilares</span>
@@ -1528,7 +1527,7 @@ export function LearnMasterView({
                   data-testid="mastery-complete-btn"
                   disabled={!allRecallAnswered}
                   onClick={handleCompleteMastery}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400 dark:disabled:bg-[#1C2638] dark:disabled:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:bg-[#E7E5DF] disabled:text-[#A8A29E] disabled:cursor-not-allowed dark:bg-emerald-500 dark:text-[#0D0F13] dark:hover:bg-emerald-400 dark:disabled:bg-[#1B2029] dark:disabled:text-[#5B6374] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
                 >
                   <Award className="h-4 w-4" aria-hidden="true" />
                   <span>
@@ -1548,26 +1547,26 @@ export function LearnMasterView({
             <section
               aria-label="Etapa 4: Assunto Dominado e Ponte para a Prova"
               data-testid="mastery-stage-4"
-              className="rounded-2xl border border-emerald-200 bg-white p-6 sm:p-8 dark:border-emerald-500/35 dark:bg-[#101A24] space-y-6"
+              className="rounded-2xl border border-emerald-200 bg-white p-6 sm:p-8 dark:border-emerald-500/30 dark:bg-[#13161C] space-y-6 animate-stage-enter"
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <Award className="h-4 w-4 shrink-0 animate-check-pop" aria-hidden="true" />
                     <span>Assunto Dominado (+{awardedEntry?.xpEarned ?? 100} XP)</span>
                   </div>
-                  <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <h2 className="font-display text-2xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7]">
                     {awardedEntry?.topic ?? trail.topic}
                   </h2>
-                  <p className="max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                  <p className="max-w-xl text-sm leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
                     Você concluiu a intuição, desconstruiu os pilares sem decoreba e validou o
                     raciocínio na recuperação ativa. Agora é a hora de fixar o conteúdo na memória
                     de longo prazo com questões reais da banca INEP.
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left sm:text-right dark:border-emerald-500/30 dark:bg-[#0D1622] shrink-0">
-                  <div className="text-[11px] text-emerald-800/80 dark:text-slate-400">
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-left sm:text-right dark:border-emerald-500/25 dark:bg-[#0F1815] shrink-0">
+                  <div className="text-[11px] text-emerald-800/80 dark:text-[#8E96A8]">
                     Recompensa salva
                   </div>
                   <div
@@ -1576,7 +1575,7 @@ export function LearnMasterView({
                   >
                     +{awardedEntry?.xpEarned ?? 100} XP
                   </div>
-                  <div className="text-[11px] text-emerald-800/80 dark:text-slate-400 tabular-nums">
+                  <div className="text-[11px] text-emerald-800/80 dark:text-[#8E96A8] tabular-nums">
                     Check-up: {awardedEntry?.recallScore ?? recallCorrectCount}/{recallQuestions.length}
                     {awardedEntry?.feynmanCompleted ? ' · Feynman +50 XP' : ''}
                   </div>
@@ -1584,12 +1583,12 @@ export function LearnMasterView({
               </div>
 
               {/* Ponte Direta para Treino por Assunto com o tema pré-filtrado */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-[#22344D] dark:bg-[#0D1522] space-y-4">
+              <div className="rounded-xl border border-[#E7E5DF] bg-[#F8F7F4] p-5 dark:border-[#1E222B] dark:bg-[#101319] space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
                     Próximo passo imediato — Ponte para a Prova
                   </h3>
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  <p className="text-xs leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
                     {officialQuestionCountForActiveTopic
                       ? `Encontramos ${officialQuestionCountForActiveTopic} ${
                           officialQuestionCountForActiveTopic === 1
@@ -1607,7 +1606,7 @@ export function LearnMasterView({
                     onClick={() =>
                       onPracticeOfficialTopic(awardedEntry?.topic ?? requestedTopic ?? trail.topic)
                     }
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   >
                     <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Praticar Questões Oficiais do ENEM deste Assunto agora</span>
@@ -1617,7 +1616,7 @@ export function LearnMasterView({
                   <button
                     type="button"
                     onClick={handleBackToSelector}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-slate-500 dark:hover:text-white whitespace-nowrap"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#E7E5DF] bg-white px-4 py-3 text-sm font-medium text-[#57534E] transition-colors hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#C9D0DE] dark:hover:border-[#323A4A] dark:hover:text-[#F4F5F7] whitespace-nowrap"
                   >
                     <span>Aprender outro assunto</span>
                   </button>
@@ -1630,14 +1629,14 @@ export function LearnMasterView({
           {!isGenerating && trail && (
             <footer
               aria-label="Complemento em vídeo e origem sustentável da trilha"
-              className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E2738] dark:bg-[#101624]/90"
+              className="flex flex-col gap-3 rounded-2xl border border-[#E7E5DF] bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E222B] dark:bg-[#13161C]"
             >
               <a
                 href={buildYoutubeStudyUrl(trail.topic)}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="youtube-lesson-link"
-                className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50/60 hover:text-slate-950 dark:border-[#253147] dark:bg-[#131B2B] dark:text-slate-200 dark:hover:border-rose-400/50 dark:hover:bg-rose-500/10 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-xl border border-[#E7E5DF] bg-[#F8F7F4] px-3.5 py-2 text-xs font-medium text-[#57534E] transition-colors hover:border-rose-300 hover:bg-rose-50/60 hover:text-[#18181B] dark:border-[#222731] dark:bg-[#171B22] dark:text-[#C9D0DE] dark:hover:border-rose-400/50 dark:hover:bg-rose-500/10 dark:hover:text-[#F4F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
               >
                 <PlayCircle
                   className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
@@ -1645,7 +1644,7 @@ export function LearnMasterView({
                 />
                 <span>Buscar Vídeo-Aula no YouTube sobre este Tema</span>
                 <ExternalLink
-                  className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                  className="h-3.5 w-3.5 shrink-0 text-[#A8A29E] dark:text-[#6B7280]"
                   aria-hidden="true"
                 />
               </a>
@@ -1653,7 +1652,7 @@ export function LearnMasterView({
               {(loadedFromCache || isSustainableCacheSource(trail.cacheSource)) && (
                 <p
                   data-testid="sustainable-cache-badge"
-                  className="text-[11px] font-medium text-emerald-700/90 dark:text-emerald-300/85 sm:text-right"
+                  className="text-[11px] font-medium text-emerald-700/90 dark:text-emerald-400/85 sm:text-right"
                 >
                   ⚡ Carregado da base sustentável (Zero consumo extra de IA)
                 </p>

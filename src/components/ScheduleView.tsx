@@ -3,31 +3,24 @@ import {
   ArrowRight,
   BookMarked,
   BookOpen,
-  CalendarClock,
   Check,
-  Clock,
   Coffee,
-  Compass,
   Flame,
-  RefreshCw,
+  Play,
   SlidersHorizontal,
   Target,
 } from 'lucide-react';
 import { AREA_SHORT_LABELS } from '../utils/masteryEngine';
 import {
-  DAILY_HOURS_OPTIONS,
   SISU_PROFILES,
-  SISU_PROFILES_LIST,
-  WEEKDAYS_META,
   calculateEnemCountdown,
   formatDurationMinutes,
   generateWeeklySchedule,
-  getDefaultEnemExamDateIso,
 } from '../utils/scheduleEngine';
+import { ScheduleSettingsDrawer } from './ScheduleSettingsDrawer';
 import type {
   ConcreteDiscipline,
   ScheduleConfig,
-  SisuProfileId,
   StudyMissionTask,
   WeekdayIndex,
 } from '../types/enem';
@@ -36,57 +29,75 @@ interface ScheduleViewProps {
   config: ScheduleConfig;
   onChangeConfig: (updater: (prev: ScheduleConfig) => ScheduleConfig) => void;
   completedTopicIds: ReadonlySet<string>;
+  syllabusOverallPercent: number;
+  syllabusHighIncidencePercent: number;
   savedErrorsCount: number;
   onLearnTopic: (topic: string, area: ConcreteDiscipline) => void;
   onPracticeTopic: (topic: string) => void;
   onOpenNotebook: () => void;
   onOpenSyllabus: () => void;
+  onDrawerOpenChange?: (isOpen: boolean) => void;
 }
 
 const MISSION_TYPE_META: Record<
   StudyMissionTask['type'],
-  { label: string; icon: typeof BookOpen; badgeClass: string }
+  { label: string; icon: typeof BookOpen; accentClass: string }
 > = {
   theory: {
     label: 'Teoria',
     icon: BookOpen,
-    badgeClass:
-      'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-400/35 dark:bg-sky-500/12 dark:text-sky-200',
+    accentClass: 'text-indigo-600 dark:text-indigo-400',
   },
   practice: {
     label: 'Questões',
     icon: Target,
-    badgeClass:
-      'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-500/12 dark:text-emerald-200',
+    accentClass: 'text-emerald-600 dark:text-emerald-400',
   },
   review: {
     label: 'Revisão',
     icon: BookMarked,
-    badgeClass:
-      'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/12 dark:text-amber-200',
+    accentClass: 'text-amber-600 dark:text-amber-400',
   },
 };
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Bom dia';
+  if (hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
 
 export function ScheduleView({
   config,
   onChangeConfig,
   completedTopicIds,
+  syllabusOverallPercent,
+  syllabusHighIncidencePercent,
   savedErrorsCount,
   onLearnTopic,
   onPracticeTopic,
   onOpenNotebook,
   onOpenSyllabus,
+  onDrawerOpenChange,
 }: ScheduleViewProps) {
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [routeRecalculatedNotice, setRouteRecalculatedNotice] = useState(false);
+  const [showFullWeek, setShowFullWeek] = useState(false);
+
+  const todayWeekday = useMemo(() => new Date().getDay() as WeekdayIndex, []);
+  const [selectedDayIndex, setSelectedDayIndex] = useState<WeekdayIndex | null>(null);
+
+  useEffect(() => {
+    onDrawerOpenChange?.(isSettingsOpen);
+  }, [isSettingsOpen, onDrawerOpenChange]);
 
   useEffect(() => {
     if (!routeRecalculatedNotice) return;
-    const timer = window.setTimeout(() => setRouteRecalculatedNotice(false), 3000);
+    const timer = window.setTimeout(() => setRouteRecalculatedNotice(false), 3200);
     return () => window.clearTimeout(timer);
   }, [routeRecalculatedNotice]);
 
   const activeProfile = SISU_PROFILES[config.sisuProfile] ?? SISU_PROFILES.geral;
-  const defaultExamDateIso = useMemo(() => getDefaultEnemExamDateIso(), []);
 
   const countdown = useMemo(
     () => calculateEnemCountdown(config.examDateIso),
@@ -103,31 +114,13 @@ export function ScheduleView({
     [schedule.todayMissions]
   );
 
-  const handleSelectProfile = (profileId: SisuProfileId) => {
-    onChangeConfig((prev) => ({ ...prev, sisuProfile: profileId }));
-  };
-
-  const handleToggleDay = (dayIndex: WeekdayIndex) => {
-    onChangeConfig((prev) => {
-      const exists = prev.availableDays.includes(dayIndex);
-      if (exists && prev.availableDays.length <= 1) {
-        return prev; // Mantém ao menos 1 dia ativo para preservar a rotina
-      }
-      const nextDays = exists
-        ? prev.availableDays.filter((d) => d !== dayIndex)
-        : [...prev.availableDays, dayIndex];
-      return { ...prev, availableDays: nextDays };
-    });
-  };
-
-  const handleSelectDailyHours = (hours: number) => {
-    onChangeConfig((prev) => ({ ...prev, dailyHours: hours }));
-  };
-
-  const handleDateChange = (nextIso: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextIso)) return;
-    onChangeConfig((prev) => ({ ...prev, examDateIso: nextIso }));
-  };
+  const selectedDayPlan = useMemo(
+    () =>
+      selectedDayIndex === null || selectedDayIndex === todayWeekday
+        ? null
+        : (schedule.days.find((d) => d.dayIndex === selectedDayIndex) ?? null),
+    [schedule.days, selectedDayIndex, todayWeekday]
+  );
 
   const handleRecalculateRoute = () => {
     onChangeConfig((prev) => ({
@@ -147,21 +140,54 @@ export function ScheduleView({
     }
   };
 
+  const firstMission = schedule.todayMissions[0] ?? null;
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* Cabeçalho + Ação Recalcular Rota */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-            Rotina &amp; Cronograma
-          </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Planejamento leve e adaptativo guiado pelos pesos do seu curso no SISU e pelos tópicos
-            pendentes do seu Edital — sem sobrecarga.
+    <div className="animate-stage-enter mx-auto max-w-3xl space-y-10 pb-6">
+      {/* Calm Personal Header + Quiet Countdown Line */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-[#78716C] dark:text-[#8E96A8]">
+            {getTimeGreeting()}
           </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-[2rem] sm:leading-tight dark:text-[#F4F5F7]">
+            Seu foco de hoje
+          </h1>
+          <div
+            data-testid="enem-countdown-card"
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#57534E] dark:text-[#98A1B3]"
+          >
+            <span className="tabular-nums">
+              ENEM em{' '}
+              <strong
+                data-testid="enem-countdown-weeks"
+                className="font-mono font-semibold text-[#18181B] dark:text-[#F4F5F7]"
+              >
+                {countdown.weeksRemaining}
+              </strong>{' '}
+              semanas (
+              <strong
+                data-testid="enem-countdown-days"
+                className="font-mono font-semibold text-indigo-600 dark:text-indigo-400"
+              >
+                {countdown.daysRemaining}
+              </strong>{' '}
+              dias)
+            </span>
+            <span aria-hidden="true" className="text-[#D6D3CB] dark:text-[#343C4B]">
+              ·
+            </span>
+            <span>{activeProfile.label}</span>
+            <span aria-hidden="true" className="text-[#D6D3CB] dark:text-[#343C4B]">
+              ·
+            </span>
+            <span data-testid="weekly-hours-total" className="font-mono tabular-nums">
+              {schedule.weeklyHoursTotal}h / semana
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+        <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
           {routeRecalculatedNotice && (
             <span
               role="status"
@@ -169,464 +195,352 @@ export function ScheduleView({
               className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Rota recalculada</span>
+              <span>Rota atualizada</span>
             </span>
           )}
           <button
             type="button"
-            data-testid="recalculate-route-btn"
-            onClick={handleRecalculateRoute}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-100 dark:hover:border-sky-400/60 dark:hover:bg-sky-500/12 dark:hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+            data-testid="open-schedule-settings-btn"
+            onClick={() => setIsSettingsOpen(true)}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#E7E5DF] bg-white px-3.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#D6D3CB] hover:bg-[#F4F2ED] dark:border-[#242936] dark:bg-[#14171F] dark:text-[#E5E8EF] dark:hover:border-[#343C4B] dark:hover:bg-[#1B1F29] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-            <span>Recalcular Rota</span>
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#78716C] dark:text-[#8E96A8]" aria-hidden="true" />
+            <span>Ajustar rotina</span>
           </button>
         </div>
       </header>
 
-      {/* Hero Row: Missão de Hoje (Foco Principal) + Contagem Regressiva ENEM */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Card Focal: Sua Missão de Hoje */}
-        <section
-          aria-label="Sua Missão de Hoje"
-          data-testid="today-missions-card"
-          className="lg:col-span-7 flex flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E2738] dark:bg-[#101624]"
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4 dark:border-[#1A2336]">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <Target className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-                <h2 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                  {schedule.todayIsStudyDay
-                    ? 'Sua Missão de Hoje'
-                    : `Próxima Sessão (${schedule.nextStudyDayLabel ?? 'Semana'})`}
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {schedule.todayIsStudyDay
-                  ? `Foco calibrado para ${activeProfile.label} · Clique em qualquer missão para iniciar agora.`
-                  : 'Hoje está configurado como dia de descanso. Se quiser adiantar, clique em qualquer missão abaixo.'}
-              </p>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-mono font-semibold tabular-nums text-slate-700 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 shrink-0">
-              <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-              <span>{formatDurationMinutes(todayTotalMinutes)}</span>
-            </div>
+      {/* ONE Dominant Focal Anchor: Sua Missão de Hoje */}
+      <section
+        aria-label="Sua Missão de Hoje"
+        data-testid="today-missions-card"
+        className="rounded-2xl border border-[#E7E5DF] bg-white p-6 sm:p-7 dark:border-[#1E222B] dark:bg-[#13161C]"
+      >
+        <div className="flex flex-col gap-4 border-b border-[#EFECE6] pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E222B]">
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-semibold tracking-tight text-[#18181B] dark:text-[#F4F5F7]">
+              {schedule.todayIsStudyDay
+                ? 'Missão de hoje'
+                : `Próxima sessão · ${schedule.nextStudyDayLabel ?? 'Semana'}`}
+            </h2>
+            <p className="mt-1 text-xs text-[#78716C] dark:text-[#8E96A8] tabular-nums">
+              {schedule.todayIsStudyDay
+                ? `${schedule.todayMissions.length} etapas planejadas · ${formatDurationMinutes(todayTotalMinutes)} no total`
+                : `Hoje é descanso ativo · ${formatDurationMinutes(todayTotalMinutes)} previstos na próxima sessão`}
+            </p>
           </div>
 
-          <div className="mt-4 flex-1 space-y-2.5">
-            {schedule.todayMissions.map((task, idx) => {
-              const typeMeta = MISSION_TYPE_META[task.type];
-              const TypeIcon = typeMeta.icon;
-              return (
-                <button
-                  key={task.id}
-                  type="button"
-                  data-testid={`today-mission-${idx}`}
-                  onClick={() => handleOpenMission(task)}
-                  className="group flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 dark:border-[#202B3F] dark:bg-[#131B2B] dark:hover:border-sky-400/60 dark:hover:bg-[#172136] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${typeMeta.badgeClass}`}
-                      >
-                        <TypeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{typeMeta.label}</span>
-                      </span>
-
-                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {task.subDisciplineLabel} · {AREA_SHORT_LABELS[task.area]}
-                      </span>
-
-                      {task.highIncidence && (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                          <Flame className="h-3 w-3 text-amber-500 dark:text-amber-400" aria-hidden="true" />
-                          <span>80/20</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-sm font-semibold text-slate-900 group-hover:text-sky-900 dark:text-slate-100 dark:group-hover:text-white leading-snug">
-                      {task.title}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {formatDurationMinutes(task.durationMinutes)}
-                    </span>
-                    <ArrowRight
-                      className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600 dark:text-slate-500 dark:group-hover:text-sky-400"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500 dark:border-[#1A2336] dark:text-slate-400">
-            <span className="tabular-nums">
-              {schedule.highIncidencePendingCount > 0
-                ? `${schedule.highIncidencePendingCount} tópicos 80/20 ainda pendentes no Edital`
-                : 'Todos os tópicos 80/20 dominados — rotina em modo revisão contínua'}
-            </span>
+          {firstMission && (
             <button
               type="button"
-              onClick={onOpenSyllabus}
-              className="inline-flex items-center gap-1 font-semibold text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 whitespace-nowrap"
+              data-testid="start-today-mission-cta"
+              onClick={() => handleOpenMission(firstMission)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
             >
-              <span>Abrir Edital</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+              <span>Começar agora</span>
             </button>
-          </div>
-        </section>
+          )}
+        </div>
 
-        {/* Card Direito: Contagem Regressiva ENEM */}
-        <section
-          aria-label="Contagem regressiva para o ENEM"
-          data-testid="enem-countdown-card"
-          className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E2738] dark:bg-[#101624]"
-        >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CalendarClock
-                  className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0"
-                  aria-hidden="true"
-                />
-                <h2 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                  Contagem Regressiva ENEM
-                </h2>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-[#1E2738] dark:bg-[#121927]">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Semanas restantes
-                </div>
-                <div
-                  data-testid="enem-countdown-weeks"
-                  className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums"
-                >
-                  {countdown.weeksRemaining}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-[#1E2738] dark:bg-[#121927]">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  Dias até a prova
-                </div>
-                <div
-                  data-testid="enem-countdown-days"
-                  className="mt-1 font-mono text-2xl font-bold text-sky-700 dark:text-sky-400 tabular-nums"
-                >
-                  {countdown.daysRemaining}
-                </div>
-              </div>
-            </div>
-
-            {/* Editor de data da prova */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="enem-exam-date-input"
-                  className="text-xs font-medium text-slate-600 dark:text-slate-400"
-                >
-                  Data alvo da prova ({countdown.formattedDate})
-                </label>
-                {config.examDateIso !== defaultExamDateIso && (
-                  <button
-                    type="button"
-                    onClick={() => handleDateChange(defaultExamDateIso)}
-                    className="text-[11px] font-medium text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 whitespace-nowrap"
-                  >
-                    Restaurar padrão
-                  </button>
-                )}
-              </div>
-              <input
-                id="enem-exam-date-input"
-                type="date"
-                data-testid="enem-date-input"
-                value={config.examDateIso}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono text-slate-900 focus:border-sky-500 focus:outline-none dark:border-[#253147] dark:bg-[#111725] dark:text-slate-100 dark:focus:border-sky-400"
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 dark:border-[#1A2336]">
-            <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Carga semanal</div>
-              <div
-                data-testid="weekly-hours-total"
-                className="mt-0.5 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums"
+        {/* Hairline-divided Mission Rows (Zero Cards-within-Cards) */}
+        <div className="divide-y divide-[#EFECE6] dark:divide-[#1E222B]">
+          {schedule.todayMissions.map((task, idx) => {
+            const typeMeta = MISSION_TYPE_META[task.type];
+            const TypeIcon = typeMeta.icon;
+            return (
+              <button
+                key={task.id}
+                type="button"
+                data-testid={`today-mission-${idx}`}
+                onClick={() => handleOpenMission(task)}
+                className="group flex w-full items-center justify-between gap-4 py-4 first:pt-5 last:pb-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 rounded-lg"
               >
-                {schedule.weeklyHoursTotal}h / semana
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Meta 80/20</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                {schedule.estimatedWeeksToFinishHighIncidence === 0
-                  ? 'Concluída'
-                  : `~${schedule.estimatedWeeksToFinishHighIncidence} sem`}
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <span className="mt-0.5 font-mono text-xs font-medium text-[#A8A29E] tabular-nums shrink-0 dark:text-[#5A6273]">
+                    0{idx + 1}
+                  </span>
 
-      {/* Configuração Rápida: Curso Alvo SISU + Disponibilidade Real */}
-      <section
-        aria-label="Configuração da rotina de estudos"
-        data-testid="schedule-config-card"
-        className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E2738] dark:bg-[#101624] space-y-6"
-      >
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-3.5 dark:border-[#1A2336]">
-          <SlidersHorizontal
-            className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0"
-            aria-hidden="true"
-          />
-          <h2 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-            Configuração da Rotina
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-[15px] font-semibold text-[#18181B] group-hover:text-indigo-700 transition-colors dark:text-[#F4F5F7] dark:group-hover:text-indigo-300 leading-snug">
+                      {task.title}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#78716C] dark:text-[#8E96A8]">
+                      <span className={`inline-flex items-center gap-1 font-medium ${typeMeta.accentClass}`}>
+                        <TypeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{typeMeta.label}</span>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{task.subDisciplineLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{AREA_SHORT_LABELS[task.area]}</span>
+                      {task.highIncidence && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+                            <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>Alta incidência</span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8] whitespace-nowrap">
+                    {formatDurationMinutes(task.durationMinutes)}
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 text-[#A8A29E] transition-transform duration-150 group-hover:translate-x-1 group-hover:text-indigo-600 dark:text-[#5A6273] dark:group-hover:text-indigo-400"
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Calm Interactive Weekly Rhythm Strip */}
+      <section aria-label="Ritmo da semana" data-testid="weekly-schedule-grid" className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
+            Semana planejada
           </h2>
-        </div>
-
-        {/* 1. Curso Alvo (Pesos Automáticos SISU) */}
-        <div className="space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              1. Curso Alvo (Pesos Automáticos SISU)
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Ajusta automaticamente a frequência semanal de cada área conforme o peso típico da sua
-              carreira.
-            </p>
-          </div>
-
-          <div
-            role="radiogroup"
-            aria-label="Selecionar perfil de pesos SISU"
-            className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
+          <button
+            type="button"
+            onClick={() => setShowFullWeek((prev) => !prev)}
+            className="text-xs font-medium text-[#78716C] transition-colors hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7] whitespace-nowrap"
           >
-            {SISU_PROFILES_LIST.map((profile) => {
-              const isSelected = config.sisuProfile === profile.id;
-              return (
-                <button
-                  key={profile.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  data-testid={`sisu-profile-${profile.id}`}
-                  onClick={() => handleSelectProfile(profile.id)}
-                  className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
-                    isSelected
-                      ? 'border-sky-300 bg-sky-50/80 text-sky-950 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-white'
-                      : 'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-slate-300 dark:border-[#202B3F] dark:bg-[#131B2B] dark:text-slate-200 dark:hover:border-slate-500'
-                  }`}
-                >
-                  <div>
-                    <div className="text-xs font-semibold leading-snug">{profile.label}</div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                      {profile.description}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-2 gap-1 border-t border-slate-200/70 pt-2 font-mono text-[10px] tabular-nums text-slate-600 dark:border-[#1E2738] dark:text-slate-300">
-                    <span>Mat ×{profile.weights.matematica}</span>
-                    <span>Nat ×{profile.weights['ciencias-natureza']}</span>
-                    <span>Hum ×{profile.weights['ciencias-humanas']}</span>
-                    <span>Lin ×{profile.weights.linguagens}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+            {showFullWeek ? 'Visualização compacta' : 'Ver semana completa'}
+          </button>
         </div>
 
-        {/* 2. Disponibilidade Real */}
-        <div className="grid grid-cols-1 gap-6 border-t border-slate-100 pt-5 dark:border-[#1A2336] lg:grid-cols-2">
-          {/* Dias da Semana */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                2. Dias disponíveis na semana
-              </h3>
-              <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                {config.availableDays.length}{' '}
-                {config.availableDays.length === 1 ? 'dia' : 'dias'}
-              </span>
-            </div>
+        {!showFullWeek ? (
+          <div className="space-y-3">
+            {/* Clean 7-Day Rhythm Strip */}
             <div
               role="group"
-              aria-label="Selecionar dias disponíveis para estudo"
-              className="grid grid-cols-7 gap-1.5"
+              aria-label="Dias da semana"
+              className="grid grid-cols-7 gap-1.5 rounded-xl bg-[#EFECE6]/80 p-1 dark:bg-[#14171F]"
             >
-              {WEEKDAYS_META.map((day) => {
-                const isActive = config.availableDays.includes(day.index);
+              {schedule.days.map((day) => {
+                const isSelected = selectedDayIndex === day.dayIndex;
+                const isTodayDefault = day.isToday && selectedDayIndex === null;
                 return (
                   <button
-                    key={day.index}
+                    key={day.dayIndex}
                     type="button"
-                    aria-pressed={isActive}
-                    data-testid={`weekday-toggle-${day.index}`}
-                    onClick={() => handleToggleDay(day.index)}
-                    className={`h-10 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
-                      isActive
-                        ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-100'
-                        : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {day.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Horas Líquidas por Dia */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                3. Horas líquidas por dia
-              </h3>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Meta sustentável
-              </span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Selecionar horas líquidas diárias de estudo"
-              className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
-            >
-              {DAILY_HOURS_OPTIONS.map((opt) => {
-                const isSelected = config.dailyHours === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    data-testid={`daily-hours-${opt.value}`}
-                    onClick={() => handleSelectDailyHours(opt.value)}
-                    className={`h-10 rounded-xl border px-2 text-xs font-semibold font-mono tabular-nums transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                    aria-pressed={isSelected || isTodayDefault}
+                    data-testid={`schedule-day-${day.dayIndex}`}
+                    onClick={() => {
+                      if (day.isToday) {
+                        setSelectedDayIndex(null);
+                      } else {
+                        setSelectedDayIndex((prev) => (prev === day.dayIndex ? null : day.dayIndex));
+                      }
+                    }}
+                    className={`flex flex-col items-center justify-center rounded-lg py-2 px-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
                       isSelected
-                        ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-100'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white'
+                        ? 'bg-white text-[#18181B] shadow-2xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                        : isTodayDefault
+                          ? 'bg-white/90 text-[#18181B] ring-1 ring-indigo-500/30 dark:bg-[#1A1F2A] dark:text-[#F4F5F7] dark:ring-indigo-400/35'
+                          : day.isStudyDay
+                            ? 'text-[#57534E] hover:text-[#18181B] dark:text-[#98A1B3] dark:hover:text-[#F4F5F7]'
+                            : 'text-[#A8A29E] hover:text-[#78716C] dark:text-[#5A6273] dark:hover:text-[#8E96A8]'
                     }`}
                   >
-                    {opt.label.replace(' / dia', '')}
+                    <span className="text-xs font-semibold">{day.shortLabel}</span>
+                    <span
+                      className={`mt-0.5 font-mono text-[10px] tabular-nums ${
+                        day.isToday
+                          ? 'font-semibold text-indigo-600 dark:text-indigo-400'
+                          : 'text-[#8C867C] dark:text-[#6E7789]'
+                      }`}
+                    >
+                      {day.isToday ? 'Hoje' : day.isStudyDay ? formatDurationMinutes(day.totalMinutes) : 'Livre'}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Grade Semanal Equilibrada */}
-      <section aria-label="Grade semanal equilibrada" className="space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-              Grade Semanal Equilibrada
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Intercala teoria, questões oficiais e revisão espaçada usando os temas pendentes de
-              maior incidência.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <Compass className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            <span>Perfil ativo: {activeProfile.shortLabel}</span>
-          </span>
-        </div>
-
-        <div
-          data-testid="weekly-schedule-grid"
-          className="grid grid-cols-1 gap-3.5 md:grid-cols-2"
-        >
-          {schedule.days.map((day) => (
-            <article
-              key={day.dayIndex}
-              data-testid={`schedule-day-${day.dayIndex}`}
-              className={`rounded-2xl border p-4 transition-colors ${
-                day.isToday
-                  ? 'border-sky-300 bg-white dark:border-sky-500/45 dark:bg-[#101624]'
-                  : 'border-slate-200 bg-white dark:border-[#1E2738] dark:bg-[#101624]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-[#1A2336]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {day.dayLabel}
-                  </h3>
-                  {day.isToday && (
-                    <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300 whitespace-nowrap">
-                      Hoje
-                    </span>
-                  )}
+            {/* Selected Day Quiet Preview (only shown when inspecting a day other than today) */}
+            {selectedDayPlan && (
+              <div
+                data-testid="selected-day-preview"
+                className="animate-stage-enter rounded-xl border border-[#E7E5DF] bg-white px-5 py-3.5 dark:border-[#1E222B] dark:bg-[#13161C]"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#18181B] dark:text-[#F4F5F7]">
+                    {selectedDayPlan.dayLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDayIndex(null)}
+                    className="text-[11px] font-medium text-[#78716C] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]"
+                  >
+                    Fechar prévia
+                  </button>
                 </div>
 
-                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                  {day.isStudyDay ? formatDurationMinutes(day.totalMinutes) : 'Descanso'}
-                </span>
+                {!selectedDayPlan.isStudyDay ? (
+                  <div className="flex items-center gap-2.5 py-1.5 text-xs text-[#78716C] dark:text-[#8E96A8]">
+                    <Coffee className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {selectedDayPlan.dayLabel} está reservado para descanso ativo e consolidação da
+                      memória.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#EFECE6] dark:divide-[#1E222B]">
+                    {selectedDayPlan.tasks.map((task) => {
+                      const typeMeta = MISSION_TYPE_META[task.type];
+                      return (
+                        <button
+                          key={task.id}
+                          type="button"
+                          onClick={() => handleOpenMission(task)}
+                          className="group flex w-full items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1 text-left transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="text-sm font-medium text-[#18181B] group-hover:text-indigo-700 dark:text-[#E5E8EF] dark:group-hover:text-indigo-300 truncate block">
+                              {task.title}
+                            </span>
+                            <span className="text-[11px] text-[#78716C] dark:text-[#8E96A8]">
+                              {typeMeta.label} · {task.subDisciplineLabel}
+                            </span>
+                          </div>
+                          <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8] shrink-0">
+                            {formatDurationMinutes(task.durationMinutes)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-
-              {!day.isStudyDay ? (
-                <div className="flex items-center gap-2.5 py-4 text-xs text-slate-500 dark:text-slate-400">
-                  <Coffee className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
-                  <span>
-                    Descanso ativo para consolidação da memória. Recarregue as energias para a
-                    próxima sessão.
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-[#E7E5DF] rounded-2xl border border-[#E7E5DF] bg-white px-5 dark:divide-[#1E222B] dark:border-[#1E222B] dark:bg-[#13161C]">
+            {schedule.days.map((day) => (
+              <div
+                key={day.dayIndex}
+                data-testid={`schedule-day-${day.dayIndex}`}
+                className="py-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
+                      {day.dayLabel}
+                    </span>
+                    {day.isToday && (
+                      <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                        · Hoje
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8]">
+                    {day.isStudyDay ? formatDurationMinutes(day.totalMinutes) : 'Descanso'}
                   </span>
                 </div>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {day.tasks.map((task) => {
-                    const typeMeta = MISSION_TYPE_META[task.type];
-                    const TypeIcon = typeMeta.icon;
-                    return (
-                      <button
-                        key={task.id}
-                        type="button"
-                        onClick={() => handleOpenMission(task)}
-                        className="group flex w-full items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 dark:border-[#1E2738] dark:bg-[#121927] dark:hover:border-sky-400/50 dark:hover:bg-[#172136] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <TypeIcon
-                              className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="font-semibold text-slate-700 dark:text-slate-300">
-                              {typeMeta.label}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{task.subDisciplineLabel}</span>
-                          </div>
-                          <div className="mt-0.5 text-xs font-semibold text-slate-900 group-hover:text-sky-800 dark:text-slate-100 dark:group-hover:text-sky-300 truncate">
-                            {task.title}
-                          </div>
-                        </div>
 
-                        <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                          {formatDurationMinutes(task.durationMinutes)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
+                {day.isStudyDay ? (
+                  <div className="mt-2 space-y-1.5">
+                    {day.tasks.map((task) => {
+                      const typeMeta = MISSION_TYPE_META[task.type];
+                      return (
+                        <button
+                          key={task.id}
+                          type="button"
+                          onClick={() => handleOpenMission(task)}
+                          className="group flex w-full items-center justify-between gap-3 rounded-lg py-1 text-left text-xs text-[#57534E] hover:text-indigo-700 dark:text-[#A0A8B8] dark:hover:text-indigo-300"
+                        >
+                          <span className="truncate">
+                            <span className="font-medium text-[#18181B] dark:text-[#E5E8EF]">
+                              {typeMeta.label}:
+                            </span>{' '}
+                            {task.topic}
+                          </span>
+                          <span className="font-mono tabular-nums text-[#8C867C] dark:text-[#6E7789] shrink-0">
+                            {formatDurationMinutes(task.durationMinutes)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-[#8C867C] dark:text-[#6E7789]">
+                    Descanso ativo para consolidação da memória.
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
+
+      {/* Quiet Unboxed Progress Pulse (3 Hairline Columns) */}
+      <section
+        aria-label="Resumo da jornada"
+        className="grid grid-cols-1 gap-6 border-t border-[#E7E5DF] pt-7 sm:grid-cols-3 dark:border-[#1E222B]"
+      >
+        <button
+          type="button"
+          onClick={onOpenSyllabus}
+          className="group text-left space-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 rounded"
+        >
+          <div className="text-xs text-[#78716C] dark:text-[#8E96A8]">Edital dominado</div>
+          <div className="font-mono text-xl font-semibold text-[#18181B] tabular-nums dark:text-[#F4F5F7]">
+            {syllabusOverallPercent}%
+          </div>
+          <div className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 group-hover:text-indigo-700 dark:text-indigo-400">
+            <span>Ver mapa completo</span>
+            <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </div>
+        </button>
+
+        <div className="space-y-1">
+          <div className="text-xs text-[#78716C] dark:text-[#8E96A8]">Prioridade 80/20</div>
+          <div className="font-mono text-xl font-semibold text-[#18181B] tabular-nums dark:text-[#F4F5F7]">
+            {syllabusHighIncidencePercent}%
+          </div>
+          <div className="text-xs text-[#78716C] dark:text-[#8E96A8] tabular-nums">
+            {schedule.estimatedWeeksToFinishHighIncidence === 0
+              ? 'Base 80/20 concluída'
+              : `~${schedule.estimatedWeeksToFinishHighIncidence} sem no ritmo atual`}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenNotebook}
+          className="group text-left space-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 rounded"
+        >
+          <div className="text-xs text-[#78716C] dark:text-[#8E96A8]">Caderno de erros</div>
+          <div className="font-mono text-xl font-semibold text-[#18181B] tabular-nums dark:text-[#F4F5F7]">
+            {savedErrorsCount}
+          </div>
+          <div className="inline-flex items-center gap-1 text-xs font-medium text-[#57534E] group-hover:text-[#18181B] dark:text-[#98A1B3] dark:group-hover:text-[#F4F5F7]">
+            <span>{savedErrorsCount > 0 ? 'Revisar questões' : 'Nenhum erro pendente'}</span>
+            <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </div>
+        </button>
+      </section>
+
+      {/* Slide-Over Settings Drawer (Zero Exposed Config Wall) */}
+      <ScheduleSettingsDrawer
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        config={config}
+        onChangeConfig={onChangeConfig}
+        onRecalculateRoute={handleRecalculateRoute}
+        routeRecalculatedNotice={routeRecalculatedNotice}
+        formattedTargetDate={countdown.formattedDate}
+      />
     </div>
   );
 }

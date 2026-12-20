@@ -1,13 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  BookOpen,
-  Check,
-  Flame,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Target,
-} from 'lucide-react';
+import { Check, Flame, RotateCcw, Search } from 'lucide-react';
 import { AREA_SHORT_LABELS, KNOWLEDGE_AREAS_ORDER } from '../utils/masteryEngine';
 import {
   ENEM_SYLLABUS,
@@ -35,7 +27,7 @@ interface SyllabusViewProps {
 type AreaFilter = 'all' | ConcreteDiscipline;
 
 const AREA_FILTERS: Array<{ id: AreaFilter; label: string }> = [
-  { id: 'all', label: 'Todas as Áreas' },
+  { id: 'all', label: 'Todas' },
   { id: 'matematica', label: 'Matemática' },
   { id: 'ciencias-natureza', label: 'Natureza' },
   { id: 'ciencias-humanas', label: 'Humanas' },
@@ -61,7 +53,6 @@ export function SyllabusView({
     [completedTopicIds]
   );
 
-  // Quais tópicos do Edital também já foram concluídos via Trilhas de Domínio
   const masteredMatchedIds = useMemo(() => {
     const set = new Set<string>();
     for (const entry of masteredTopics) {
@@ -91,7 +82,6 @@ export function SyllabusView({
     });
   }, [areaFilter, onlyHighIncidence, onlyPending, completedTopicIds, normalizedQuery]);
 
-  // Agrupamento Área -> Sub-disciplina preservando ordem pedagógica
   const groupedAreas = useMemo(() => {
     const areasToShow: ConcreteDiscipline[] =
       areaFilter === 'all' ? KNOWLEDGE_AREAS_ORDER : [areaFilter];
@@ -148,13 +138,9 @@ export function SyllabusView({
       <div
         key={topic.id}
         data-testid={`syllabus-row-${topic.id}`}
-        className={`flex flex-col gap-3 px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
-          isCompleted
-            ? 'bg-emerald-50/40 dark:bg-emerald-500/[0.04]'
-            : 'hover:bg-slate-50/80 dark:hover:bg-[#141D2E]/60'
-        }`}
+        className="group flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="flex items-start gap-3 min-w-0 flex-1">
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
           <button
             type="button"
             role="checkbox"
@@ -162,55 +148,57 @@ export function SyllabusView({
             aria-label={`Marcar "${topic.title}" como já estudei`}
             data-testid={`syllabus-check-${topic.id}`}
             onClick={() => onToggleTopic(topic.id)}
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+            className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
               isCompleted
-                ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
-                : 'border-slate-300 bg-white hover:border-sky-500 dark:border-slate-600 dark:bg-[#111725] dark:hover:border-sky-400'
+                ? 'animate-check-pop border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-[#0D0F13]'
+                : 'border-[#D6D3CB] bg-white hover:border-indigo-500 dark:border-[#343C4B] dark:bg-[#171B22] dark:hover:border-indigo-400'
             }`}
           >
-            {isCompleted && <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />}
+            {isCompleted && <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />}
           </button>
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <button
-                type="button"
-                onClick={() => onToggleTopic(topic.id)}
-                className={`text-left text-sm font-semibold leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 rounded ${
-                  isCompleted
-                    ? 'text-slate-500 line-through decoration-slate-400/70 dark:text-slate-400 dark:decoration-slate-500/70'
-                    : 'text-slate-900 hover:text-sky-700 dark:text-slate-100 dark:hover:text-sky-300'
-                }`}
-              >
-                {topic.title}
-              </button>
+            <button
+              type="button"
+              onClick={() => onToggleTopic(topic.id)}
+              className={`text-left text-[14.5px] font-medium leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 rounded ${
+                isCompleted
+                  ? 'text-[#8C867C] line-through decoration-[#B9B4A9] dark:text-[#6E7789] dark:decoration-[#485063]'
+                  : 'text-[#18181B] hover:text-indigo-700 dark:text-[#F4F5F7] dark:hover:text-indigo-300'
+              }`}
+            >
+              {topic.title}
+            </button>
 
-              {topic.highIncidence && (
-                <span
-                  data-testid="high-incidence-badge"
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-300/90 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/12 dark:text-amber-300 whitespace-nowrap shrink-0"
-                >
-                  <Flame className="h-3 w-3 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
-                  <span>Alta Incidência (Cai Muito)</span>
-                </span>
-              )}
-            </div>
-
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {/* Unboxed quiet metadata line — Zero pill sandwiches */}
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#78716C] dark:text-[#8E96A8]">
               <span
                 data-testid={`syllabus-count-${topic.id}`}
-                className="font-mono tabular-nums text-sky-700 dark:text-sky-400"
+                className="font-mono tabular-nums"
               >
                 {isIndexLoaded
-                  ? `${officialCount} ${officialCount === 1 ? 'questão oficial' : 'questões oficiais'}`
-                  : 'Carregando questões...'}
+                  ? `${officialCount} ${officialCount === 1 ? 'questão' : 'questões'}`
+                  : 'Carregando...'}
               </span>
+
+              {topic.highIncidence && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    data-testid="high-incidence-badge"
+                    className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400"
+                  >
+                    <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Alta incidência</span>
+                  </span>
+                </>
+              )}
 
               {isCompleted && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                    {syncedFromTrail ? 'Já estudei (via Trilha)' : 'Já estudei'}
+                    {syncedFromTrail ? 'Concluído via trilha' : 'Estudado'}
                   </span>
                 </>
               )}
@@ -218,26 +206,24 @@ export function SyllabusView({
           </div>
         </div>
 
-        {/* Botões rápidos integrados com Trilhas de Domínio e Treino por Assunto */}
-        <div className="flex items-center gap-2 pl-8 sm:pl-0 shrink-0">
+        {/* Clean unified inline actions: Aprender -> Praticar */}
+        <div className="flex items-center gap-1.5 pl-8 sm:pl-0 shrink-0">
           <button
             type="button"
             data-testid={`syllabus-learn-${topic.id}`}
             onClick={() => onLearnTopic(topic.searchQuery, topic.area)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900 dark:border-[#253147] dark:bg-[#121927] dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:bg-sky-500/12 dark:hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+            className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:bg-[#EFECE6] hover:text-[#18181B] dark:text-[#98A1B3] dark:hover:bg-[#1D222C] dark:hover:text-[#F4F5F7] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
           >
-            <BookOpen className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-            <span>Aprender Teoria</span>
+            Aprender
           </button>
 
           <button
             type="button"
             data-testid={`syllabus-practice-${topic.id}`}
             onClick={() => onPracticeTopic(topic.searchQuery)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:border-sky-300 hover:bg-sky-100 dark:border-sky-400/35 dark:bg-sky-500/12 dark:text-sky-200 dark:hover:border-sky-400 dark:hover:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+            className="rounded-lg border border-[#E7E5DF] bg-[#F8F7F4] px-2.5 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:border-indigo-400/60 hover:bg-indigo-50 hover:text-indigo-700 dark:border-[#252B36] dark:bg-[#171B22] dark:text-[#E5E8EF] dark:hover:border-indigo-400/50 dark:hover:bg-indigo-500/12 dark:hover:text-indigo-300 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
           >
-            <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Praticar Questões</span>
+            Praticar
           </button>
         </div>
       </div>
@@ -245,138 +231,72 @@ export function SyllabusView({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* Cabeçalho */}
-      <header className="space-y-1.5">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-          Edital &amp; Mapa de Incidência
-        </h1>
-        <p className="max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Checklist estruturado de todos os assuntos cobrados no ENEM, destacando os tópicos de
-          maior retorno (Princípio 80/20) e conectado às questões oficiais do banco.
-        </p>
-      </header>
+    <div className="animate-stage-enter mx-auto max-w-4xl space-y-8 pb-6">
+      {/* Calm Header + Inline Progress Track */}
+      <header className="space-y-5">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-[2rem] sm:leading-tight dark:text-[#F4F5F7]">
+            Edital &amp; Incidência
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-[#57534E] dark:text-[#98A1B3]">
+            Marque o que já estudou, priorize os temas de alta incidência e salte direto para a
+            teoria ou questões oficiais.
+          </p>
+        </div>
 
-      {/* Painel de Cobertura do Edital */}
-      <section
-        aria-label="Progresso de domínio do edital"
-        data-testid="syllabus-progress-summary"
-        className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E2738] dark:bg-[#101624] space-y-5"
-      >
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {/* Progresso Geral */}
-          <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Cobertura Geral
-                </span>
-                <div
-                  data-testid="syllabus-overall-percent"
-                  className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"
-                >
-                  {progress.overall.percent}% do Edital Dominado
-                </div>
-              </div>
-              <span className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+        {/* Single Quiet Progress Summary — Zero Nested Card Clutter */}
+        <section
+          aria-label="Progresso de domínio do edital"
+          data-testid="syllabus-progress-summary"
+          className="space-y-2.5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                data-testid="syllabus-overall-percent"
+                className="font-display text-sm font-semibold text-[#18181B] tabular-nums dark:text-[#F4F5F7]"
+              >
+                {progress.overall.percent}% do edital dominado
+              </span>
+              <span className="font-mono text-[#78716C] tabular-nums dark:text-[#8E96A8]">
                 {progress.overall.completed}/{progress.overall.total} tópicos
               </span>
             </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#1A2334]"
-              role="progressbar"
-              aria-valuenow={progress.overall.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Porcentagem do edital dominado"
-            >
-              <div
-                className="h-full rounded-full bg-sky-600 transition-all duration-300 dark:bg-sky-400"
-                style={{ width: `${progress.overall.percent}%` }}
-              />
-            </div>
-          </div>
 
-          {/* Progresso Alta Incidência 80/20 */}
-          <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                  <Flame className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" aria-hidden="true" />
-                  <span>Princípio 80/20 (Alta Incidência)</span>
-                </span>
-                <div
-                  data-testid="syllabus-high-incidence-percent"
-                  className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums"
-                >
-                  {progress.highIncidence.percent}% dos Temas Prioritários
-                </div>
-              </div>
-              <span className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                {progress.highIncidence.completed}/{progress.highIncidence.total} tópicos
+            <span
+              data-testid="syllabus-high-incidence-percent"
+              className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-400"
+            >
+              <Flame className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                80/20: {progress.highIncidence.percent}% ({progress.highIncidence.completed}/
+                {progress.highIncidence.total})
               </span>
-            </div>
-            <div
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#1A2334]"
-              role="progressbar"
-              aria-valuenow={progress.highIncidence.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Porcentagem dos temas de alta incidência dominados"
-            >
-              <div
-                className="h-full rounded-full bg-amber-500 transition-all duration-300 dark:bg-amber-400"
-                style={{ width: `${progress.highIncidence.percent}%` }}
-              />
-            </div>
+            </span>
           </div>
-        </div>
 
-        {/* Quebra compacta por Área do Conhecimento */}
-        <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 dark:border-[#1A2336] sm:grid-cols-4">
-          {KNOWLEDGE_AREAS_ORDER.map((area) => {
-            const areaStat = progress.byArea[area];
-            const isSelected = areaFilter === area;
-            return (
-              <button
-                key={area}
-                type="button"
-                onClick={() => setAreaFilter((prev) => (prev === area ? 'all' : area))}
-                className={`rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
-                  isSelected
-                    ? 'border-sky-300 bg-sky-50/70 dark:border-sky-400/50 dark:bg-sky-500/12'
-                    : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 dark:border-[#1E2738] dark:bg-[#121927] dark:hover:border-slate-600'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                    {AREA_SHORT_LABELS[area]}
-                  </span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-sky-700 dark:text-sky-400 shrink-0">
-                    {areaStat.percent}%
-                  </span>
-                </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#1C2638]">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-300 dark:bg-emerald-400"
-                    style={{ width: `${areaStat.percent}%` }}
-                  />
-                </div>
-                <div className="mt-1.5 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                  {areaStat.completed}/{areaStat.total} concluídos
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-[#E7E5DF] dark:bg-[#1E222B]"
+            role="progressbar"
+            aria-valuenow={progress.overall.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Porcentagem do edital dominado"
+          >
+            <div
+              className="h-full rounded-full bg-indigo-600 transition-all duration-300 dark:bg-indigo-400"
+              style={{ width: `${progress.overall.percent}%` }}
+            />
+          </div>
+        </section>
+      </header>
 
-      {/* Barra de Filtros */}
+      {/* Minimal Filter Bar */}
       <section aria-label="Filtros do edital" className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 min-w-0">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C867C] dark:text-[#6E7789]"
               aria-hidden="true"
             />
             <input
@@ -384,26 +304,26 @@ export function SyllabusView({
               data-testid="syllabus-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar assunto ou matéria (ex: Eletrodinâmica, Era Vargas, Biologia)..."
+              placeholder="Filtrar por assunto ou matéria..."
               aria-label="Buscar assunto no edital do ENEM"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-[#253147] dark:bg-[#111725] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-sky-400"
+              className="h-10 w-full rounded-xl border border-[#E7E5DF] bg-white pl-10 pr-4 text-sm text-[#18181B] placeholder:text-[#8C867C] focus:border-indigo-500 focus:outline-none dark:border-[#222731] dark:bg-[#13161C] dark:text-[#F4F5F7] dark:placeholder:text-[#6E7789] dark:focus:border-indigo-400"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               data-testid="syllabus-filter-high-incidence"
               aria-pressed={onlyHighIncidence}
               onClick={() => setOnlyHighIncidence((prev) => !prev)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 onlyHighIncidence
-                  ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-400/50 dark:bg-amber-500/15 dark:text-amber-200'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-[#253147] dark:bg-[#111725] dark:text-slate-300 dark:hover:border-slate-500'
+                  ? 'border-amber-400/70 bg-amber-50 text-amber-900 dark:border-amber-400/50 dark:bg-amber-500/12 dark:text-amber-200'
+                  : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3] dark:hover:border-[#343C4B] dark:hover:text-[#F4F5F7]'
               }`}
             >
-              <Flame className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
-              <span>Alta Incidência (80/20)</span>
+              <Flame className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              <span>Alta incidência</span>
             </button>
 
             <button
@@ -411,13 +331,13 @@ export function SyllabusView({
               data-testid="syllabus-filter-pending"
               aria-pressed={onlyPending}
               onClick={() => setOnlyPending((prev) => !prev)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex h-10 items-center rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 onlyPending
-                  ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/50 dark:bg-sky-500/15 dark:text-sky-100'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-[#253147] dark:bg-[#111725] dark:text-slate-300 dark:hover:border-slate-500'
+                  ? 'border-indigo-500/60 bg-indigo-50 text-indigo-900 dark:border-indigo-400/55 dark:bg-indigo-500/15 dark:text-indigo-200'
+                  : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-[#D6D3CB] hover:text-[#18181B] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3] dark:hover:border-[#343C4B] dark:hover:text-[#F4F5F7]'
               }`}
             >
-              <span>Somente Pendentes</span>
+              Pendentes
             </button>
           </div>
         </div>
@@ -426,10 +346,11 @@ export function SyllabusView({
           <div
             role="tablist"
             aria-label="Filtrar edital por Área do Conhecimento"
-            className="flex flex-wrap items-center gap-1.5"
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EFECE6]/80 p-1 dark:bg-[#14171F]"
           >
             {AREA_FILTERS.map((tab) => {
               const isActive = areaFilter === tab.id;
+              const pct = tab.id !== 'all' ? progress.byArea[tab.id].percent : null;
               return (
                 <button
                   key={tab.id}
@@ -438,19 +359,24 @@ export function SyllabusView({
                   aria-selected={isActive}
                   data-testid={`syllabus-area-tab-${tab.id}`}
                   onClick={() => setAreaFilter(tab.id)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     isActive
-                      ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-100'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-[#202B3F] dark:bg-[#111725] dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'
+                      ? 'bg-white text-[#18181B] shadow-2xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#98A1B3] dark:hover:text-[#F4F5F7]'
                   }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {pct !== null && pct > 0 && (
+                    <span className="font-mono text-[10px] tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {pct}%
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-3 text-xs text-[#78716C] dark:text-[#8E96A8]">
             <span className="font-mono tabular-nums">
               {filteredTopics.length} {filteredTopics.length === 1 ? 'tópico' : 'tópicos'}
             </span>
@@ -458,76 +384,68 @@ export function SyllabusView({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 font-medium text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 whitespace-nowrap"
+                className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>Limpar filtros</span>
+                <span>Limpar</span>
               </button>
             )}
           </div>
         </div>
       </section>
 
-      {/* Checklist Estruturado por Área e Sub-disciplina */}
+      {/* Editorial Hairline Checklist Grouped by Area & Sub-discipline */}
       {groupedAreas.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-[#1E2738] dark:bg-[#101624]">
-          <Sparkles
-            className="mx-auto h-6 w-6 text-slate-400 dark:text-slate-500"
-            aria-hidden="true"
-          />
-          <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
-            Nenhum tópico encontrado com os filtros atuais
+        <div className="rounded-2xl border border-[#E7E5DF] bg-white px-6 py-12 text-center dark:border-[#1E222B] dark:bg-[#13161C]">
+          <h2 className="text-sm font-semibold text-[#18181B] dark:text-[#F4F5F7]">
+            Nenhum tópico encontrado com esses filtros
           </h2>
-          <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            Ajuste a busca ou limpe os filtros para visualizar novamente todo o edital oficial do
-            ENEM.
+          <p className="mx-auto mt-1.5 max-w-sm text-xs text-[#78716C] dark:text-[#8E96A8]">
+            Limpe os filtros para visualizar novamente todo o edital oficial do ENEM.
           </p>
           <button
             type="button"
             onClick={handleResetFilters}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Limpar filtros</span>
           </button>
         </div>
       ) : (
-        <div data-testid="syllabus-checklist" className="space-y-6">
+        <div data-testid="syllabus-checklist" className="space-y-8">
           {groupedAreas.map((areaGroup) => (
             <section
               key={areaGroup.area}
               aria-label={areaGroup.label}
-              className="rounded-2xl border border-slate-200 bg-white dark:border-[#1E2738] dark:bg-[#101624] overflow-hidden"
+              className="rounded-2xl border border-[#E7E5DF] bg-white px-5 py-5 sm:px-6 dark:border-[#1E222B] dark:bg-[#13161C]"
             >
-              {/* Cabeçalho da Área do Conhecimento */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3.5 dark:border-[#1E2738] dark:bg-[#121927]">
-                <h2 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
+              {/* Area Heading */}
+              <div className="flex items-baseline justify-between gap-2 border-b border-[#EFECE6] pb-3.5 dark:border-[#1E222B]">
+                <h2 className="font-display text-base font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7]">
                   {areaGroup.label}
                 </h2>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
-                    {areaGroup.stats.completed}/{areaGroup.stats.total} dominados (
-                    {areaGroup.stats.percent}%)
-                  </span>
-                </div>
+                <span className="font-mono text-xs tabular-nums text-[#78716C] dark:text-[#8E96A8]">
+                  {areaGroup.stats.completed}/{areaGroup.stats.total} ({areaGroup.stats.percent}%)
+                </span>
               </div>
 
-              {/* Sub-disciplinas */}
-              <div className="divide-y divide-slate-200 dark:divide-[#1E2738]">
+              {/* Sub-disciplines */}
+              <div className="divide-y divide-[#EFECE6] dark:divide-[#1E222B]">
                 {areaGroup.subGroups.map((sub) => (
-                  <div key={sub.subId}>
-                    <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/35 px-5 py-2 dark:border-[#1A2336] dark:bg-[#0E1420]/70">
-                      <h3 className="text-xs font-semibold tracking-wide text-slate-700 uppercase dark:text-slate-300">
+                  <div key={sub.subId} className="pt-4 pb-1 first:pt-4">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-[#78716C] dark:text-[#8E96A8]">
                         {sub.label}
                       </h3>
                       {sub.stats && (
-                        <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                        <span className="font-mono text-[11px] tabular-nums text-[#A8A29E] dark:text-[#5A6273]">
                           {sub.stats.completed}/{sub.stats.total}
                         </span>
                       )}
                     </div>
 
-                    <div className="divide-y divide-slate-100 dark:divide-[#1A2336]">
+                    <div className="divide-y divide-[#F4F2ED] dark:divide-[#1A1E26]">
                       {sub.topics.map(renderTopicRow)}
                     </div>
                   </div>
