@@ -48,6 +48,8 @@ import type {
   SavedErrorEntry,
   SemanticIndexDocument,
   SemanticIndexItem,
+  StudyNoteEntry,
+  StudyNoteQuestionContext,
 } from '../types/enem';
 
 interface TopicPracticeViewProps {
@@ -76,6 +78,8 @@ interface TopicPracticeViewProps {
     total: number;
   }) => void;
   externalTopicRequest?: { topic: string; nonce: number; preferAdvanced?: boolean } | null;
+  studyNotes?: StudyNoteEntry[];
+  onOpenStudyNotes?: (context: StudyNoteQuestionContext, prefillTerm?: string) => void;
 }
 
 const SHORT_DISCIPLINE_LABELS: Record<ConcreteDiscipline, string> = {
@@ -98,6 +102,8 @@ export function TopicPracticeView({
   onOpenAiModal,
   onTopicPracticeProgress,
   externalTopicRequest,
+  studyNotes = [],
+  onOpenStudyNotes,
 }: TopicPracticeViewProps) {
   // Índice Semântico Pré-Classificado (./enem-index.json)
   const [semanticIndex, setSemanticIndex] = useState<SemanticIndexDocument | null>(null);
@@ -667,7 +673,24 @@ export function TopicPracticeView({
     fallbackQuestions,
   ]);
 
-  // Keyboard shortcuts (A-E, Enter, ArrowLeft/ArrowRight) inside Topic Practice
+  const handleOpenQuestionNotes = useCallback(
+    (prefillTerm?: string) => {
+      if (!activeQuestion || !onOpenStudyNotes) return;
+      onOpenStudyNotes(
+        {
+          questionId: activeQuestion.id,
+          questionTitle: activeQuestion.title,
+          year: activeQuestion.year,
+          discipline: activeQuestion.discipline,
+          topic: activeClassification?.assunto_especifico || activeTopic || undefined,
+        },
+        prefillTerm
+      );
+    },
+    [activeQuestion, activeClassification, activeTopic, onOpenStudyNotes]
+  );
+
+  // Keyboard shortcuts (A-E, Enter, ArrowLeft/ArrowRight, N) inside Topic Practice
   const shortcutRef = useRef({
     isModalOpen: false,
     isPracticeView: false,
@@ -678,6 +701,7 @@ export function TopicPracticeView({
     onSubmit: handleSubmitAnswer,
     onNext: handleNextTopicQuestion,
     onPrev: handlePrevTopicQuestion,
+    onNote: () => handleOpenQuestionNotes(),
   });
 
   shortcutRef.current = {
@@ -690,6 +714,7 @@ export function TopicPracticeView({
     onSubmit: handleSubmitAnswer,
     onNext: handleNextTopicQuestion,
     onPrev: handlePrevTopicQuestion,
+    onNote: () => handleOpenQuestionNotes(),
   };
 
   useEffect(() => {
@@ -720,6 +745,8 @@ export function TopicPracticeView({
         state.onNext();
       } else if (action.type === 'prev') {
         state.onPrev();
+      } else if (action.type === 'note') {
+        state.onNote();
       }
     };
 
@@ -1089,6 +1116,10 @@ export function TopicPracticeView({
             onNextQuestion={handleNextTopicQuestion}
             onPrevQuestion={handlePrevTopicQuestion}
             nextButtonLabel="Próxima Questão deste Assunto"
+            questionNotesCount={
+              studyNotes.filter((n) => n.questionId === activeQuestion.id).length
+            }
+            onOpenNotes={onOpenStudyNotes ? handleOpenQuestionNotes : undefined}
           />
 
           {isSubmitted && selectedLetter && (

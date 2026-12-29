@@ -44,7 +44,10 @@ export function Sidebar({
 }: SidebarProps) {
   const isRoutineActive = activeView === 'schedule' || activeView === 'learn';
   const isPracticeActive =
-    activeView === 'exam' || activeView === 'notebook' || activeView === 'topic';
+    activeView === 'exam' ||
+    activeView === 'notebook' ||
+    activeView === 'topic' ||
+    activeView === 'notes';
 
   const navItems: Array<{
     id: ActiveView;

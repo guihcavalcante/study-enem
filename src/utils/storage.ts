@@ -6,6 +6,7 @@ import type {
   QuestionClassification,
   ReviewRadarEntry,
   SavedErrorEntry,
+  StudyNoteEntry,
   TargetCourseConfig,
   WeeklyFocusItem,
 } from '../types/enem';
@@ -393,3 +394,38 @@ export function saveEssayDraftToStorage(draft: PersistedEssayDraft): void {
     // Ignora quota exceeded
   }
 }
+
+const STUDY_NOTES_STORAGE_KEY = 'enem_master_ai_study_notes_v1';
+
+export function loadStudyNotes(): StudyNoteEntry[] {
+  try {
+    const raw = window.localStorage.getItem(STUDY_NOTES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as StudyNoteEntry[])
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.id === 'string' &&
+          typeof entry.term === 'string' &&
+          typeof entry.meaning === 'string'
+      )
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+      .slice(0, 250);
+  } catch {
+    return [];
+  }
+}
+
+export function saveStudyNotesToStorage(entries: readonly StudyNoteEntry[]): void {
+  try {
+    const sorted = [...entries]
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+      .slice(0, 250);
+    window.localStorage.setItem(STUDY_NOTES_STORAGE_KEY, JSON.stringify(sorted));
+  } catch {
+    // Ignora quota exceeded
+  }
+}
+

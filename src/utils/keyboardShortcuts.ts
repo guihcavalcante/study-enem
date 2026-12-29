@@ -5,6 +5,7 @@ export type PracticeShortcutAction =
   | { type: 'submit' }
   | { type: 'next' }
   | { type: 'prev' }
+  | { type: 'note' }
   | null;
 
 export interface ShortcutContext {
@@ -54,6 +55,10 @@ export function resolvePracticeShortcut(ctx: ShortcutContext): PracticeShortcutA
 
   if (ctx.key === 'ArrowLeft' && ctx.canGoPrev) {
     return { type: 'prev' };
+  }
+
+  if (upperKey === 'N' && tag !== 'BUTTON' && tag !== 'A') {
+    return { type: 'note' };
   }
 
   return null;

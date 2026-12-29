@@ -22,6 +22,7 @@ const SECTION_PATH_MAP: Record<ActiveView, { group: string | null; title: string
   exam: { group: 'Simulados & Erros', title: 'Simulado Oficial' },
   notebook: { group: 'Simulados & Erros', title: 'Caderno de Erros' },
   topic: { group: 'Simulados & Erros', title: 'Por Assunto' },
+  notes: { group: 'Simulados & Erros', title: 'Anotações' },
 };
 
 export function TopBar({

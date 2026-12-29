@@ -35,6 +35,8 @@ import type {
   QuestionClassification,
   ReviewRadarEntry,
   SavedErrorEntry,
+  StudyNoteEntry,
+  StudyNoteQuestionContext,
 } from '../types/enem';
 
 export interface LivingAnsweredItem {
@@ -70,6 +72,8 @@ interface LivingPracticeSessionProps {
   onOpenAiModal: () => void;
   onCompleteSession: (answeredItems: LivingAnsweredItem[]) => void;
   onExit: () => void;
+  studyNotes?: StudyNoteEntry[];
+  onOpenStudyNotes?: (context: StudyNoteQuestionContext, prefillTerm?: string) => void;
 }
 
 function pickFallbackQuestionForSlot(
@@ -102,6 +106,8 @@ export function LivingPracticeSession({
   onOpenAiModal,
   onCompleteSession,
   onExit,
+  studyNotes = [],
+  onOpenStudyNotes,
 }: LivingPracticeSessionProps) {
   const [slots, setSlots] = useState<LivingQuestionSlot[]>([]);
   const [isGeminiIndex, setIsGeminiIndex] = useState(false);
@@ -435,6 +441,32 @@ export function LivingPracticeSession({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentSlotIdx]);
 
+  const handleOpenQuestionNotes = useCallback(
+    (prefillTerm?: string) => {
+      if (!resolvedQuestion || !onOpenStudyNotes) return;
+      onOpenStudyNotes(
+        {
+          questionId: resolvedQuestion.id,
+          questionTitle: resolvedQuestion.title,
+          year: resolvedQuestion.year,
+          discipline: resolvedQuestion.discipline,
+          topic:
+            session.hideTopicBeforeSubmit && !isSubmitted
+              ? undefined
+              : activeClassification?.assunto_especifico,
+        },
+        prefillTerm
+      );
+    },
+    [
+      resolvedQuestion,
+      activeClassification,
+      session.hideTopicBeforeSubmit,
+      isSubmitted,
+      onOpenStudyNotes,
+    ]
+  );
+
   // Keyboard shortcuts while actively answering
   const shortcutRef = useRef({
     enabled: false,
@@ -445,6 +477,7 @@ export function LivingPracticeSession({
     onSubmit: handleSubmitAnswer,
     onNext: handleNext,
     onPrev: handlePrev,
+    onNote: () => handleOpenQuestionNotes(),
   });
 
   shortcutRef.current = {
@@ -456,6 +489,7 @@ export function LivingPracticeSession({
     onSubmit: handleSubmitAnswer,
     onNext: handleNext,
     onPrev: handlePrev,
+    onNote: () => handleOpenQuestionNotes(),
   };
 
   useEffect(() => {
@@ -481,6 +515,7 @@ export function LivingPracticeSession({
       else if (action.type === 'submit') s.onSubmit();
       else if (action.type === 'next') s.onNext();
       else if (action.type === 'prev') s.onPrev();
+      else if (action.type === 'note') s.onNote();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -735,6 +770,10 @@ export function LivingPracticeSession({
             nextButtonLabel={
               currentSlotIdx + 1 >= slots.length ? 'Ver resumo do treino' : 'Próxima questão'
             }
+            questionNotesCount={
+              studyNotes.filter((n) => n.questionId === resolvedQuestion.id).length
+            }
+            onOpenNotes={onOpenStudyNotes ? handleOpenQuestionNotes : undefined}
           />
 
           {isSubmitted && selectedLetter && (

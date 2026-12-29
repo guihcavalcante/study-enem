@@ -30,6 +30,8 @@ import { MyRoutineView } from './components/MyRoutineView';
 import { EssayWorkshopView } from './components/EssayWorkshopView';
 import { LivingPracticeSession, type LivingAnsweredItem } from './components/LivingPracticeSession';
 import { ExamFiltersDrawer } from './components/ExamFiltersDrawer';
+import { StudyNoteDrawer } from './components/StudyNoteDrawer';
+import { StudyNotesView } from './components/StudyNotesView';
 import { FALLBACK_ENEM_QUESTIONS } from './data/fallbackQuestions';
 import { auth } from './lib/firebase';
 import {
@@ -66,6 +68,7 @@ import {
   loadRoutineWeekIndex,
   loadSavedErrors,
   loadSessionAccessMode,
+  loadStudyNotes,
   loadSyllabusCheckedIds,
   loadSyllabusDismissedIds,
   loadTargetCourseConfig,
@@ -78,6 +81,7 @@ import {
   saveReviewRadarToStorage,
   saveRoutineWeekIndex,
   saveSessionAccessMode,
+  saveStudyNotesToStorage,
   saveSyllabusCheckedIds,
   saveSyllabusDismissedIds,
   saveTargetCourseConfig,
@@ -96,6 +100,7 @@ import {
 import {
   deleteGradedEssayFromCloud,
   deleteSavedErrorFromCloud,
+  deleteStudyNoteFromCloud,
   mergeMasteredTopics,
   saveAttemptToCloud,
   saveGradedEssayToCloud,
@@ -104,8 +109,14 @@ import {
   upsertMasteredTopicToCloud,
   upsertReviewRadarToCloud,
   upsertSavedErrorToCloud,
+  upsertStudyNoteToCloud,
 } from './utils/cloudSync';
 import { computeEssayHistoryStats } from './utils/essayEngine';
+import {
+  createStudyNoteEntry,
+  getNotesForQuestion,
+  recordFlashcardOutcome,
+} from './utils/studyNotesEngine';
 import { resolvePracticeShortcut } from './utils/keyboardShortcuts';
 import {
   applyThemeToDocument,
@@ -130,6 +141,9 @@ import type {
   ReviewRadarEntry,
   RoutineWeekPlan,
   SavedErrorEntry,
+  StudyNoteCategory,
+  StudyNoteEntry,
+  StudyNoteQuestionContext,
   SyllabusTopic,
   TargetCourseConfig,
   TriLevelFilter,
@@ -173,6 +187,10 @@ export default function App() {
   const [activeLivingSession, setActiveLivingSession] = useState<LivingSessionConfig | null>(null);
   const [learnReturnView, setLearnReturnView] = useState<'schedule' | 'syllabus'>('schedule');
   const [syllabusToast, setSyllabusToast] = useState<string | null>(null);
+  const [isNoteDrawerOpen, setIsNoteDrawerOpen] = useState(false);
+  const [noteDrawerContext, setNoteDrawerContext] = useState<StudyNoteQuestionContext | null>(null);
+  const [noteDrawerInitialTerm, setNoteDrawerInitialTerm] = useState('');
+  const [editingStudyNote, setEditingStudyNote] = useState<StudyNoteEntry | null>(null);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -244,6 +262,7 @@ export default function App() {
   const [routineWeekIndex, setRoutineWeekIndex] = useState<number>(() => loadRoutineWeekIndex());
   const [reviewRadar, setReviewRadar] = useState<ReviewRadarEntry[]>(() => loadReviewRadar());
   const [gradedEssays, setGradedEssays] = useState<GradedEssayEntry[]>(() => loadGradedEssays());
+  const [studyNotes, setStudyNotes] = useState<StudyNoteEntry[]>(() => loadStudyNotes());
   const [indexQuestionCounts, setIndexQuestionCounts] = useState<Record<string, number>>({});
   const [isSyllabusIndexLoaded, setIsSyllabusIndexLoaded] = useState<boolean>(false);
 
@@ -297,7 +316,8 @@ export default function App() {
         loadWeeklyFocus(),
         loadReviewRadar(),
         loadTargetCourseConfig(createDefaultTargetCourseConfig()),
-        loadGradedEssays()
+        loadGradedEssays(),
+        loadStudyNotes()
       );
       setAttempts(result.attempts);
       saveAttemptsToStorage(result.attempts);
@@ -310,6 +330,8 @@ export default function App() {
       saveReviewRadarToStorage(result.reviewRadar);
       setGradedEssays(result.essays);
       saveGradedEssaysToStorage(result.essays);
+      setStudyNotes(result.studyNotes);
+      saveStudyNotesToStorage(result.studyNotes);
       setTargetCourse((prev) => {
         const merged: TargetCourseConfig = {
           ...result.targetCourse,
@@ -1249,6 +1271,163 @@ export default function App() {
     }
   }, []);
 
+  const handleOpenStudyNotesForQuestion = useCallback(
+    (context: StudyNoteQuestionContext, prefillTerm?: string) => {
+      setEditingStudyNote(null);
+      setNoteDrawerContext(context);
+      setNoteDrawerInitialTerm(prefillTerm ?? '');
+      setIsNoteDrawerOpen(true);
+    },
+    []
+  );
+
+  const handleOpenStandaloneNoteDrawer = useCallback(() => {
+    setEditingStudyNote(null);
+    setNoteDrawerContext(null);
+    setNoteDrawerInitialTerm('');
+    setIsNoteDrawerOpen(true);
+  }, []);
+
+  const handleEditStudyNote = useCallback((note: StudyNoteEntry) => {
+    setEditingStudyNote(note);
+    setNoteDrawerContext(
+      note.questionId
+        ? {
+            questionId: note.questionId,
+            questionTitle: note.questionTitle || undefined,
+            discipline: note.discipline,
+            topic: note.topic || undefined,
+          }
+        : null
+    );
+    setNoteDrawerInitialTerm('');
+    setIsNoteDrawerOpen(true);
+  }, []);
+
+  const handleSaveStudyNote = useCallback(
+    (payload: {
+      id?: string;
+      category: StudyNoteCategory;
+      term: string;
+      meaning: string;
+      contextSnippet: string;
+      discipline: ConcreteDiscipline;
+      topic: string;
+      questionId: string;
+      questionTitle: string;
+    }) => {
+      const now = Date.now();
+      let savedEntry: StudyNoteEntry | null = null;
+
+      setStudyNotes((prev) => {
+        const existing = payload.id ? prev.find((n) => n.id === payload.id) : null;
+        if (existing) {
+          savedEntry = {
+            ...existing,
+            category: payload.category,
+            term: payload.term,
+            meaning: payload.meaning,
+            contextSnippet: payload.contextSnippet,
+            discipline: payload.discipline,
+            topic: payload.topic,
+            updatedAt: now,
+          };
+          const next = [savedEntry, ...prev.filter((n) => n.id !== existing.id)];
+          saveStudyNotesToStorage(next);
+          return next;
+        }
+
+        savedEntry = createStudyNoteEntry({
+          category: payload.category,
+          term: payload.term,
+          meaning: payload.meaning,
+          contextSnippet: payload.contextSnippet,
+          discipline: payload.discipline,
+          topic: payload.topic,
+          questionId: payload.questionId,
+          questionTitle: payload.questionTitle,
+          now,
+        });
+        const next = [savedEntry, ...prev].slice(0, 250);
+        saveStudyNotesToStorage(next);
+        return next;
+      });
+
+      const activeCloudUser = cloudUserRef.current;
+      if (savedEntry && activeCloudUser?.emailVerified) {
+        void upsertStudyNoteToCloud(activeCloudUser.uid, savedEntry).catch(() => {
+          setCloudSyncError(
+            'Anotação salva localmente, mas houve erro ao sincronizar com a nuvem.'
+          );
+        });
+      }
+    },
+    []
+  );
+
+  const handleToggleStudyNoteMastered = useCallback((noteId: string) => {
+    let updatedEntry: StudyNoteEntry | null = null;
+    const now = Date.now();
+
+    setStudyNotes((prev) => {
+      const next = prev.map((note) => {
+        if (note.id !== noteId) return note;
+        updatedEntry = {
+          ...note,
+          mastered: !note.mastered,
+          updatedAt: now,
+        };
+        return updatedEntry;
+      });
+      saveStudyNotesToStorage(next);
+      return next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (updatedEntry && activeCloudUser?.emailVerified) {
+      void upsertStudyNoteToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+        // Permanece salvo localmente
+      });
+    }
+  }, []);
+
+  const handleRecordFlashcardReview = useCallback((noteId: string, mastered: boolean) => {
+    let updatedEntry: StudyNoteEntry | null = null;
+    setStudyNotes((prev) => {
+      const res = recordFlashcardOutcome(prev, noteId, mastered);
+      updatedEntry = res.updated;
+      saveStudyNotesToStorage(res.next);
+      return res.next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (updatedEntry && activeCloudUser?.emailVerified) {
+      void upsertStudyNoteToCloud(activeCloudUser.uid, updatedEntry).catch(() => {
+        // Permanece salvo localmente
+      });
+    }
+  }, []);
+
+  const handleDeleteStudyNote = useCallback((noteId: string) => {
+    setStudyNotes((prev) => {
+      const next = prev.filter((n) => n.id !== noteId);
+      saveStudyNotesToStorage(next);
+      return next;
+    });
+
+    const activeCloudUser = cloudUserRef.current;
+    if (activeCloudUser?.emailVerified) {
+      void deleteStudyNoteFromCloud(activeCloudUser.uid, noteId).catch(() => {
+        setCloudSyncError('Não foi possível excluir a anotação da nuvem agora.');
+      });
+    }
+  }, []);
+
+  const drawerQuestionNotes = useMemo(
+    () => getNotesForQuestion(studyNotes, noteDrawerContext?.questionId),
+    [studyNotes, noteDrawerContext?.questionId]
+  );
+
   const streak = useMemo(() => calculateStreak(attempts), [attempts]);
   const triEstimate = useMemo(() => calculateTriEstimate(attempts), [attempts]);
   const essayStats = useMemo(() => computeEssayHistoryStats(gradedEssays), [gradedEssays]);
@@ -1258,13 +1437,33 @@ export default function App() {
     : false;
 
   const isPracticeHub =
-    activeView === 'topic' || activeView === 'exam' || activeView === 'notebook';
+    activeView === 'topic' ||
+    activeView === 'exam' ||
+    activeView === 'notebook' ||
+    activeView === 'notes';
   const activeExamFiltersCount =
     (selectedDiscipline !== 'all' ? 1 : 0) +
     (selectedTriLevel !== 'all' ? 1 : 0) +
     (sniperMode ? 1 : 0);
 
-  // Desktop keyboard shortcuts (A-E select, Enter submit, ArrowLeft/ArrowRight navigate)
+  const handleOpenActiveExamNotes = useCallback(
+    (prefillTerm?: string) => {
+      if (!activeQuestion) return;
+      handleOpenStudyNotesForQuestion(
+        {
+          questionId: activeQuestion.id,
+          questionTitle: activeQuestion.title,
+          year: activeQuestion.year,
+          discipline: activeQuestion.discipline,
+          topic: activeClassification?.assunto_especifico,
+        },
+        prefillTerm
+      );
+    },
+    [activeQuestion, activeClassification, handleOpenStudyNotesForQuestion]
+  );
+
+  // Desktop keyboard shortcuts (A-E select, Enter submit, ArrowLeft/ArrowRight navigate, N notes)
   const shortcutStateRef = useRef({
     isModalOpen: false,
     isPracticeView: true,
@@ -1275,6 +1474,7 @@ export default function App() {
     onSubmit: handleSubmitAnswer,
     onNext: handleNextQuestion,
     onPrev: handlePrevQuestion,
+    onNote: () => handleOpenActiveExamNotes(),
   });
 
   shortcutStateRef.current = {
@@ -1282,6 +1482,7 @@ export default function App() {
       isAuthModalOpen ||
       isGeminiModalOpen ||
       isExamFiltersOpen ||
+      isNoteDrawerOpen ||
       mobileSidebarOpen ||
       (!accessMode && !user),
     isPracticeView: activeView === 'exam' && !isLoadingQuestions && Boolean(activeQuestion),
@@ -1292,6 +1493,7 @@ export default function App() {
     onSubmit: handleSubmitAnswer,
     onNext: handleNextQuestion,
     onPrev: handlePrevQuestion,
+    onNote: () => handleOpenActiveExamNotes(),
   };
 
   useEffect(() => {
@@ -1323,6 +1525,8 @@ export default function App() {
         state.onNext();
       } else if (action.type === 'prev') {
         state.onPrev();
+      } else if (action.type === 'note') {
+        state.onNote();
       }
     };
 
@@ -1469,7 +1673,7 @@ export default function App() {
                 role="tablist"
                 aria-label="Modos de simulados e prática"
                 data-testid="practice-mode-switcher"
-                className="inline-flex items-center rounded-xl border border-[#E7E5DF] bg-[#F2F0EB]/90 p-1 dark:border-[#1E222B] dark:bg-[#13161C]"
+                className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E7E5DF] bg-[#F2F0EB]/90 p-1 sm:inline-flex sm:w-auto sm:items-center sm:gap-0 dark:border-[#1E222B] dark:bg-[#13161C]"
               >
                 <button
                   type="button"
@@ -1477,7 +1681,7 @@ export default function App() {
                   aria-selected={activeView === 'exam'}
                   data-testid="practice-tab-exam"
                   onClick={() => handleChangeView('exam')}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                     activeView === 'exam'
                       ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
                       : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
@@ -1491,7 +1695,7 @@ export default function App() {
                   aria-selected={activeView === 'notebook'}
                   data-testid="practice-tab-notebook"
                   onClick={() => handleChangeView('notebook')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                     activeView === 'notebook'
                       ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
                       : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
@@ -1510,13 +1714,32 @@ export default function App() {
                   aria-selected={activeView === 'topic'}
                   data-testid="practice-tab-topic"
                   onClick={() => handleChangeView('topic')}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                     activeView === 'topic'
                       ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
                       : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
                   }`}
                 >
                   Por Assunto
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'notes'}
+                  data-testid="practice-tab-notes"
+                  onClick={() => handleChangeView('notes')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                    activeView === 'notes'
+                      ? 'bg-white text-[#18181B] shadow-xs dark:bg-[#1E232E] dark:text-[#F4F5F7]'
+                      : 'text-[#57534E] hover:text-[#18181B] dark:text-[#8E96A8] dark:hover:text-[#F4F5F7]'
+                  }`}
+                >
+                  <span>Anotações</span>
+                  {studyNotes.length > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums text-indigo-600 dark:text-indigo-400">
+                      {studyNotes.length}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -1578,9 +1801,12 @@ export default function App() {
                   isAuthModalOpen ||
                   isGeminiModalOpen ||
                   isExamFiltersOpen ||
+                  isNoteDrawerOpen ||
                   mobileSidebarOpen
                 }
                 savedErrors={savedErrors}
+                studyNotes={studyNotes}
+                onOpenStudyNotes={handleOpenStudyNotesForQuestion}
                 onRecordAttempt={handleRecordAttempt}
                 onToggleSaveError={handleToggleSaveErrorPayload}
                 onEnrichSavedDiagnostic={handleEnrichSavedDiagnostic}
@@ -1596,6 +1822,7 @@ export default function App() {
                 reviewRadar={reviewRadar}
                 completedTopicIds={completedSyllabusIds}
                 savedErrorsCount={savedErrors.length}
+                studyNotesCount={studyNotes.length}
                 onSelectWeekIndex={handleSelectRoutineWeek}
                 onSaveTargetCourse={handleSaveTargetCourse}
                 onToggleTopicStudied={handleToggleRoutineTopicStudied}
@@ -1604,6 +1831,7 @@ export default function App() {
                 onStartMicroReview={handleStartMicroReview}
                 onOpenSyllabus={() => handleChangeView('syllabus')}
                 onOpenNotebook={() => handleChangeView('notebook')}
+                onOpenNotes={() => handleChangeView('notes')}
               />
             )
           ) : activeView === 'learn' ? (
@@ -1639,17 +1867,30 @@ export default function App() {
               onRemoveEntry={handleRemoveNotebookEntry}
               onGoToPractice={() => handleChangeView('topic')}
             />
+          ) : activeView === 'notes' ? (
+            <StudyNotesView
+              notes={studyNotes}
+              onCreateNewNote={handleOpenStandaloneNoteDrawer}
+              onEditNote={handleEditStudyNote}
+              onToggleMastered={handleToggleStudyNoteMastered}
+              onRecordFlashcardReview={handleRecordFlashcardReview}
+              onDeleteNote={handleDeleteStudyNote}
+              onGoToPractice={() => handleChangeView('exam')}
+            />
           ) : activeView === 'topic' ? (
             <TopicPracticeView
               isModalOpen={
                 isAuthModalOpen ||
                 isGeminiModalOpen ||
                 isExamFiltersOpen ||
+                isNoteDrawerOpen ||
                 mobileSidebarOpen
               }
               savedErrors={savedErrors}
               masteredTopics={masteredTopics}
               classifications={classifications}
+              studyNotes={studyNotes}
+              onOpenStudyNotes={handleOpenStudyNotesForQuestion}
               onCacheClassification={handleCacheClassification}
               onRecordAttempt={handleRecordAttempt}
               onToggleSaveError={handleToggleSaveErrorPayload}
@@ -1741,6 +1982,10 @@ export default function App() {
                     onSubmitAnswer={handleSubmitAnswer}
                     onNextQuestion={handleNextQuestion}
                     onPrevQuestion={handlePrevQuestion}
+                    questionNotesCount={
+                      studyNotes.filter((n) => n.questionId === activeQuestion.id).length
+                    }
+                    onOpenNotes={handleOpenActiveExamNotes}
                   />
 
                   {isSubmitted && selectedLetter && (
@@ -1833,6 +2078,25 @@ export default function App() {
         isOpen={isGeminiModalOpen}
         onClose={() => setIsGeminiModalOpen(false)}
         onStatusChange={setGeminiStatus}
+      />
+
+      <StudyNoteDrawer
+        isOpen={isNoteDrawerOpen}
+        questionContext={noteDrawerContext}
+        initialTerm={noteDrawerInitialTerm}
+        editingNote={editingStudyNote}
+        questionNotes={drawerQuestionNotes}
+        hasGeminiKey={geminiStatus.active}
+        onSaveNote={handleSaveStudyNote}
+        onToggleMastered={handleToggleStudyNoteMastered}
+        onDeleteNote={handleDeleteStudyNote}
+        onOpenAllNotes={() => handleChangeView('notes')}
+        onOpenAiModal={() => setIsGeminiModalOpen(true)}
+        onClose={() => {
+          setIsNoteDrawerOpen(false);
+          setEditingStudyNote(null);
+          setNoteDrawerInitialTerm('');
+        }}
       />
     </div>
   );

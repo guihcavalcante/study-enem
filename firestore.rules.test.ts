@@ -47,9 +47,12 @@ test('firestore.rules secures weeklyFocus, reviewRadar, preferences, and essays 
   assert.ok(rulesContent.includes('isValidReviewRadarEntry(incoming(), userId)'));
   assert.ok(rulesContent.includes('isValidStudyPreference(incoming(), userId)'));
   assert.ok(rulesContent.includes('isValidGradedEssay(incoming(), userId)'));
+  assert.ok(rulesContent.includes('isValidStudyNote(incoming(), userId)'));
   assert.ok(rulesContent.includes('match /weeklyFocus/{topicId}'));
   assert.ok(rulesContent.includes('match /reviewRadar/{topicId}'));
   assert.ok(rulesContent.includes('match /preferences/{prefId}'));
   assert.ok(rulesContent.includes('match /essays/{essayId}'));
+  assert.ok(rulesContent.includes('match /studyNotes/{noteId}'));
   assert.ok(rulesContent.includes("prefId == 'study'"));
 });
+

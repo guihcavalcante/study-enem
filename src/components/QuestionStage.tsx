@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BookmarkPlus,
   CheckCircle2,
   Clock,
   Crosshair,
   Dice5,
   ImageOff,
   Scissors,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -23,6 +25,7 @@ import {
   parseEnemContextBlocks,
   splitStemSegments,
 } from '../utils/triEngine';
+import { extractCleanSelectionSnippet } from '../utils/studyNotesEngine';
 
 interface QuestionStageProps {
   question: EnemQuestion;
@@ -45,6 +48,8 @@ interface QuestionStageProps {
   onPrevQuestion: () => void;
   nextButtonLabel?: string;
   hideTopicBeforeSubmit?: boolean;
+  questionNotesCount?: number;
+  onOpenNotes?: (prefillTerm?: string) => void;
 }
 
 function ResilientQuestionImage({ url, alt }: { url: string; alt: string }) {
@@ -121,7 +126,31 @@ export function QuestionStage({
   onPrevQuestion,
   nextButtonLabel = 'Próxima questão',
   hideTopicBeforeSubmit = false,
+  questionNotesCount = 0,
+  onOpenNotes,
 }: QuestionStageProps) {
+  const [selectedSnippet, setSelectedSnippet] = useState<string | null>(null);
+  const articleRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setSelectedSnippet(null);
+  }, [question.id]);
+
+  const handleCaptureTextSelection = () => {
+    if (!onOpenNotes || typeof window === 'undefined') return;
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+      setSelectedSnippet(null);
+      return;
+    }
+    const anchor = selection.anchorNode;
+    if (articleRef.current && anchor && !articleRef.current.contains(anchor)) {
+      return;
+    }
+    const cleaned = extractCleanSelectionSnippet(selection.toString());
+    setSelectedSnippet(cleaned);
+  };
+
   const isBlindMode = hideTopicBeforeSubmit && !isSubmitted;
   const timerSeverity = getTimerSeverity(elapsedSeconds);
   const contextBlocks = parseEnemContextBlocks(question.context, question.files);
@@ -155,8 +184,14 @@ export function QuestionStage({
       : 'text-amber-700 dark:text-amber-400';
 
   return (
-    <article aria-label={question.title} className="space-y-6">
-      {/* Top Question Header: Clean unboxed metadata + Live Timer */}
+    <article
+      ref={articleRef}
+      onMouseUp={handleCaptureTextSelection}
+      onKeyUp={handleCaptureTextSelection}
+      aria-label={question.title}
+      className="space-y-6"
+    >
+      {/* Top Question Header: Clean unboxed metadata + Anotar trigger + Live Timer */}
       <div className="flex flex-col gap-4 border-b border-[#E7E5DF] pb-5 sm:flex-row sm:items-start sm:justify-between dark:border-[#1E222B]">
         <div className="space-y-2 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#78716C] dark:text-[#8E96A8]">
@@ -231,35 +266,105 @@ export function QuestionStage({
           </div>
         </div>
 
-        {/* Per-question Timer (yellow >= 2m, red >= 3m) */}
-        <div
-          data-testid="question-timer"
-          data-severity={timerSeverity}
-          className={`flex items-center gap-3 self-start rounded-xl border px-3.5 py-2 transition-colors shrink-0 ${timerStyleMap.border}`}
-          aria-live="off"
-        >
-          {timerSeverity === 'danger' ? (
-            <AlertTriangle
-              className="h-4 w-4 text-rose-600 shrink-0 dark:text-rose-400"
-              aria-hidden="true"
-            />
-          ) : (
-            <Clock className={`h-4 w-4 shrink-0 ${timerStyleMap.sub}`} aria-hidden="true" />
+        {/* Right cluster: Anotar quick trigger + Per-question Timer */}
+        <div className="flex items-center gap-2.5 self-start shrink-0">
+          {onOpenNotes && (
+            <button
+              type="button"
+              data-testid="question-open-notes-btn"
+              onClick={() => onOpenNotes()}
+              title="Anotar palavra, conceito ou pegadinha desta questão (atalho N)"
+              className={`inline-flex h-[54px] items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:focus-visible:outline-indigo-400 ${
+                questionNotesCount > 0
+                  ? 'border-indigo-300 bg-indigo-50/80 text-indigo-800 hover:bg-indigo-100/80 dark:border-indigo-500/40 dark:bg-indigo-500/12 dark:text-indigo-200 dark:hover:bg-indigo-500/20'
+                  : 'border-[#E7E5DF] bg-white text-[#57534E] hover:border-indigo-300 hover:text-[#18181B] dark:border-[#1E222B] dark:bg-[#13161C] dark:text-[#A3AAB8] dark:hover:border-indigo-400/50 dark:hover:text-[#F4F5F7]'
+              }`}
+            >
+              <BookmarkPlus
+                className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+                aria-hidden="true"
+              />
+              <span>Anotar</span>
+              {questionNotesCount > 0 && (
+                <span
+                  data-testid="question-notes-count"
+                  className="font-mono text-[11px] font-semibold tabular-nums text-indigo-700 dark:text-indigo-300"
+                >
+                  ({questionNotesCount})
+                </span>
+              )}
+            </button>
           )}
-          <div>
-            <div
-              className={`font-mono text-lg font-semibold leading-none tabular-nums ${timerStyleMap.text}`}
-            >
-              {formatDuration(elapsedSeconds)}
-            </div>
-            <div
-              className={`mt-1 text-[11px] font-medium leading-none whitespace-nowrap ${timerStyleMap.sub}`}
-            >
-              {timerStyleMap.label}
+
+          <div
+            data-testid="question-timer"
+            data-severity={timerSeverity}
+            className={`flex items-center gap-3 rounded-xl border px-3.5 py-2 transition-colors shrink-0 ${timerStyleMap.border}`}
+            aria-live="off"
+          >
+            {timerSeverity === 'danger' ? (
+              <AlertTriangle
+                className="h-4 w-4 text-rose-600 shrink-0 dark:text-rose-400"
+                aria-hidden="true"
+              />
+            ) : (
+              <Clock className={`h-4 w-4 shrink-0 ${timerStyleMap.sub}`} aria-hidden="true" />
+            )}
+            <div>
+              <div
+                className={`font-mono text-lg font-semibold leading-none tabular-nums ${timerStyleMap.text}`}
+              >
+                {formatDuration(elapsedSeconds)}
+              </div>
+              <div
+                className={`mt-1 text-[11px] font-medium leading-none whitespace-nowrap ${timerStyleMap.sub}`}
+              >
+                {timerStyleMap.label}
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* 1-Click Highlight Capture Bar when student selects an unfamiliar word or phrase */}
+      {onOpenNotes && selectedSnippet && (
+        <div
+          role="region"
+          aria-label="Anotar termo selecionado"
+          data-testid="selection-capture-bar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/75 px-3.5 py-2 text-xs text-indigo-950 dark:border-indigo-500/35 dark:bg-indigo-500/12 dark:text-indigo-100 animate-stage-enter"
+        >
+          <span className="truncate">
+            Trecho selecionado:{' '}
+            <strong className="font-semibold">“{selectedSnippet}”</strong>
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="selection-capture-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const captured = selectedSnippet;
+                setSelectedSnippet(null);
+                window.getSelection()?.removeAllRanges();
+                onOpenNotes(captured);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 font-semibold text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Anotar vocabulário</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Dispensar trecho selecionado"
+              onClick={() => setSelectedSnippet(null)}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Question Context & Stem */}
       <div className="space-y-3.5 text-[15px] sm:text-[15.5px] leading-[1.75] text-[#27272A] max-w-[72ch] min-w-0 break-words [overflow-wrap:anywhere] dark:text-[#D9DFE9]">
@@ -521,6 +626,14 @@ export function QuestionStage({
             </kbd>
             <span>Anterior / Próxima</span>
           </span>
+          {onOpenNotes && (
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="rounded border border-[#E7E5DF] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#57534E] dark:border-[#222731] dark:bg-[#13161C] dark:text-[#98A1B3]">
+                N
+              </kbd>
+              <span>Anotar</span>
+            </span>
+          )}
         </div>
         <span className="text-[#A8A29E] dark:text-[#5B6374]">Atalhos ativos no teclado</span>
       </footer>

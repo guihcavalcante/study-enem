@@ -708,6 +708,94 @@
         "gradedAt",
         "createdAt"
       ]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Active-learning study note captured during ENEM questions (vocabulary, concept, trap, or insight) for flashcard review.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["vocabulario", "conceito", "pegadinha", "insight"]
+        },
+        "term": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "meaning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "contextSnippet": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["linguagens", "ciencias-humanas", "ciencias-natureza", "matematica"]
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "questionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "questionTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "mastered": {
+          "type": "boolean"
+        },
+        "reviewCount": {
+          "type": "number"
+        },
+        "createdAtClient": {
+          "type": "number"
+        },
+        "updatedAtClient": {
+          "type": "number"
+        },
+        "lastReviewedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "category",
+        "term",
+        "meaning",
+        "contextSnippet",
+        "discipline",
+        "topic",
+        "questionId",
+        "questionTitle",
+        "mastered",
+        "reviewCount",
+        "createdAtClient",
+        "updatedAtClient",
+        "lastReviewedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -742,6 +830,10 @@
     "/users/{userId}/essays/{essayId}": {
       "schema": { "$ref": "#/entities/GradedEssay" },
       "description": "Student's graded ENEM essays with 5-competency INEP scores and surgical rewrites."
+    },
+    "/users/{userId}/studyNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Student's active-learning notes captured during ENEM questions and reviewed in flashcards."
     },
     "/shared_lessons/{topicKey}": {
       "schema": { "$ref": "#/entities/SharedLesson" },

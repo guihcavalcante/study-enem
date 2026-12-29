@@ -25,6 +25,8 @@ import type {
   ReviewRadarEntry,
   SavedErrorEntry,
   SisuProfileId,
+  StudyNoteCategory,
+  StudyNoteEntry,
   TargetCourseConfig,
   TriLevel,
   WeeklyFocusItem,
@@ -64,6 +66,36 @@ export function makeMasteredTopicDocId(topicOrKey: string): string {
 
 export function makeGradedEssayDocId(essayId: string): string {
   return makeSafeDocId(essayId);
+}
+
+export function makeStudyNoteDocId(noteId: string): string {
+  return makeSafeDocId(noteId);
+}
+
+export function mergeStudyNotes(
+  localNotes: StudyNoteEntry[],
+  cloudNotes: StudyNoteEntry[]
+): StudyNoteEntry[] {
+  const byId = new Map<string, StudyNoteEntry>();
+  for (const raw of [...cloudNotes, ...localNotes]) {
+    const id = makeStudyNoteDocId(raw.id);
+    const normalized: StudyNoteEntry = { ...raw, id };
+    const existing = byId.get(id);
+    if (!existing) {
+      byId.set(id, normalized);
+      continue;
+    }
+    if (
+      normalized.updatedAt > existing.updatedAt ||
+      (normalized.updatedAt === existing.updatedAt &&
+        normalized.reviewCount > existing.reviewCount)
+    ) {
+      byId.set(id, normalized);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 250);
 }
 
 export function mergeGradedEssays(
@@ -645,6 +677,77 @@ export function hydrateGradedEssayFromFirestore(
   };
 }
 
+const VALID_NOTE_CATEGORIES = new Set<StudyNoteCategory>([
+  'vocabulario',
+  'conceito',
+  'pegadinha',
+  'insight',
+]);
+
+export function buildStudyNoteFirestorePayload(uid: string, entry: StudyNoteEntry) {
+  const safeUid = makeSafeDocId(uid);
+  const category: StudyNoteCategory = VALID_NOTE_CATEGORIES.has(entry.category)
+    ? entry.category
+    : 'vocabulario';
+
+  return {
+    uid: safeUid,
+    category,
+    term: clampString(entry.term, 160) || 'Anotação ENEM',
+    meaning: clampString(entry.meaning, 1500) || 'Revisar significado',
+    contextSnippet: clampString(entry.contextSnippet, 400),
+    discipline: entry.discipline,
+    topic: clampString(entry.topic, 140),
+    questionId: clampString(entry.questionId, 128),
+    questionTitle: clampString(entry.questionTitle, 160),
+    mastered: Boolean(entry.mastered),
+    reviewCount: Math.max(0, Math.min(5000, Math.floor(entry.reviewCount || 0))),
+    createdAtClient: Math.max(1, Math.floor(entry.createdAt || Date.now())),
+    updatedAtClient: Math.max(1, Math.floor(entry.updatedAt || Date.now())),
+    lastReviewedAt:
+      typeof entry.lastReviewedAt === 'number' && entry.lastReviewedAt > 0
+        ? Math.floor(entry.lastReviewedAt)
+        : 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function hydrateStudyNoteFromFirestore(
+  docId: string,
+  data: Record<string, unknown>
+): StudyNoteEntry {
+  const rawCategory = String(data.category ?? 'vocabulario') as StudyNoteCategory;
+  const category: StudyNoteCategory = VALID_NOTE_CATEGORIES.has(rawCategory)
+    ? rawCategory
+    : 'vocabulario';
+  const rawLastReviewed = typeof data.lastReviewedAt === 'number' ? data.lastReviewedAt : 0;
+
+  return {
+    id: docId,
+    category,
+    term: typeof data.term === 'string' && data.term ? data.term : 'Anotação ENEM',
+    meaning: typeof data.meaning === 'string' ? data.meaning : '',
+    contextSnippet: typeof data.contextSnippet === 'string' ? data.contextSnippet : '',
+    discipline: (String(data.discipline ?? 'linguagens') as ConcreteDiscipline),
+    topic: typeof data.topic === 'string' ? data.topic : '',
+    questionId: typeof data.questionId === 'string' ? data.questionId : '',
+    questionTitle: typeof data.questionTitle === 'string' ? data.questionTitle : '',
+    mastered: Boolean(data.mastered),
+    reviewCount:
+      typeof data.reviewCount === 'number' && data.reviewCount >= 0 ? data.reviewCount : 0,
+    createdAt:
+      typeof data.createdAtClient === 'number' && data.createdAtClient > 0
+        ? data.createdAtClient
+        : Date.now(),
+    updatedAt:
+      typeof data.updatedAtClient === 'number' && data.updatedAtClient > 0
+        ? data.updatedAtClient
+        : Date.now(),
+    lastReviewedAt: rawLastReviewed > 0 ? rawLastReviewed : null,
+  };
+}
+
 export interface CloudSyncResult {
   attempts: AttemptRecord[];
   savedErrors: SavedErrorEntry[];
@@ -653,6 +756,7 @@ export interface CloudSyncResult {
   reviewRadar: ReviewRadarEntry[];
   targetCourse: TargetCourseConfig;
   essays: GradedEssayEntry[];
+  studyNotes: StudyNoteEntry[];
   uploadedAttempts: number;
   uploadedErrors: number;
   uploadedMasteredTopics: number;
@@ -661,7 +765,7 @@ export interface CloudSyncResult {
 /**
  * Sincronização bidirecional automática ao fazer login/cadastro:
  * 1. Garante o documento raiz /users/{uid}.
- * 2. Baixa tentativas, caderno de erros, assuntos dominados, foco da semana, radar de revisão, curso alvo e redações corrigidas.
+ * 2. Baixa tentativas, caderno de erros, assuntos dominados, foco da semana, radar de revisão, curso alvo, redações e anotações.
  * 3. Mescla com o LocalStorage e envia os itens locais ausentes para o Firestore.
  */
 export async function syncLocalAndCloudProgress(
@@ -677,7 +781,8 @@ export async function syncLocalAndCloudProgress(
     examDateIso: getDefaultEnemExamDateIso(),
     updatedAt: 1,
   },
-  localEssays: GradedEssayEntry[] = []
+  localEssays: GradedEssayEntry[] = [],
+  localStudyNotes: StudyNoteEntry[] = []
 ): Promise<CloudSyncResult> {
   const safeUid = makeSafeDocId(uid);
   await ensureUserProfile(safeUid, displayName);
@@ -791,6 +896,21 @@ export async function syncLocalAndCloudProgress(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, essaysPath);
+  }
+
+  const notesPath = `users/${safeUid}/studyNotes`;
+  let cloudStudyNotes: StudyNoteEntry[] = [];
+  const cloudStudyNoteMap = new Map<string, StudyNoteEntry>();
+  try {
+    const q = query(collection(db, 'users', safeUid, 'studyNotes'), where('uid', '==', safeUid));
+    const snap = await getDocs(q);
+    cloudStudyNotes = snap.docs.map((d) => {
+      const hydrated = hydrateStudyNoteFromFirestore(d.id, d.data());
+      cloudStudyNoteMap.set(d.id, hydrated);
+      return hydrated;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, notesPath);
   }
 
   // Envia para o Firestore tudo que existia apenas no LocalStorage (Modo Convidado -> Nuvem)
@@ -934,6 +1054,35 @@ export async function syncLocalAndCloudProgress(
     }
   }
 
+  const mergedStudyNotes = mergeStudyNotes(localStudyNotes, cloudStudyNotes);
+  for (const note of mergedStudyNotes.slice(0, 120)) {
+    const docId = makeStudyNoteDocId(note.id);
+    const existingCloud = cloudStudyNoteMap.get(docId);
+    if (!existingCloud) {
+      batch.set(
+        doc(db, 'users', safeUid, 'studyNotes', docId),
+        buildStudyNoteFirestorePayload(safeUid, note)
+      );
+      uploadedCycleItems += 1;
+    } else if (note.updatedAt > existingCloud.updatedAt) {
+      const payload = buildStudyNoteFirestorePayload(safeUid, note);
+      batch.update(doc(db, 'users', safeUid, 'studyNotes', docId), {
+        category: payload.category,
+        term: payload.term,
+        meaning: payload.meaning,
+        contextSnippet: payload.contextSnippet,
+        discipline: payload.discipline,
+        topic: payload.topic,
+        mastered: payload.mastered,
+        reviewCount: payload.reviewCount,
+        updatedAtClient: payload.updatedAtClient,
+        lastReviewedAt: payload.lastReviewedAt,
+        updatedAt: serverTimestamp(),
+      });
+      uploadedCycleItems += 1;
+    }
+  }
+
   if (
     uploadedAttempts > 0 ||
     uploadedErrors > 0 ||
@@ -955,6 +1104,7 @@ export async function syncLocalAndCloudProgress(
     reviewRadar: mergedRadar,
     targetCourse: mergedTargetCourse,
     essays: mergedEssays,
+    studyNotes: mergedStudyNotes,
     uploadedAttempts,
     uploadedErrors,
     uploadedMasteredTopics,
@@ -1183,3 +1333,45 @@ export async function deleteGradedEssayFromCloud(uid: string, essayId: string): 
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function upsertStudyNoteToCloud(uid: string, entry: StudyNoteEntry): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeStudyNoteDocId(entry.id);
+  const path = `users/${safeUid}/studyNotes/${docId}`;
+  const ref = doc(db, 'users', safeUid, 'studyNotes', docId);
+  try {
+    const snap = await getDoc(ref);
+    const payload = buildStudyNoteFirestorePayload(safeUid, entry);
+    if (!snap.exists()) {
+      await setDoc(ref, payload);
+    } else {
+      await updateDoc(ref, {
+        category: payload.category,
+        term: payload.term,
+        meaning: payload.meaning,
+        contextSnippet: payload.contextSnippet,
+        discipline: payload.discipline,
+        topic: payload.topic,
+        mastered: payload.mastered,
+        reviewCount: payload.reviewCount,
+        updatedAtClient: payload.updatedAtClient,
+        lastReviewedAt: payload.lastReviewedAt,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStudyNoteFromCloud(uid: string, noteId: string): Promise<void> {
+  const safeUid = makeSafeDocId(uid);
+  const docId = makeStudyNoteDocId(noteId);
+  const path = `users/${safeUid}/studyNotes/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'users', safeUid, 'studyNotes', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

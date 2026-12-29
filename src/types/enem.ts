@@ -26,8 +26,8 @@ export interface QuestionClassification {
   classifiedBy?: 'gemini' | 'baseline';
 }
 
-export type ActiveView = 'syllabus' | 'schedule' | 'essay' | 'learn' | 'topic' | 'exam' | 'notebook';
-export type PracticeView = 'topic' | 'exam' | 'notebook';
+export type ActiveView = 'syllabus' | 'schedule' | 'essay' | 'learn' | 'topic' | 'exam' | 'notebook' | 'notes';
+export type PracticeView = 'topic' | 'exam' | 'notebook' | 'notes';
 
 export type QuestionOrigin = 'official-api' | 'official-fallback';
 
@@ -492,3 +492,36 @@ export interface GradedEssayEntry {
   gradedAt: number;
   correction: EssayCorrectionResult;
 }
+
+export type StudyNoteCategory = 'vocabulario' | 'conceito' | 'pegadinha' | 'insight';
+
+export interface StudyNoteQuestionContext {
+  questionId?: string;
+  questionTitle?: string;
+  year?: number;
+  discipline: ConcreteDiscipline;
+  topic?: string;
+}
+
+export interface StudyNoteEntry {
+  id: string;
+  category: StudyNoteCategory;
+  term: string;
+  meaning: string;
+  contextSnippet: string;
+  discipline: ConcreteDiscipline;
+  topic: string;
+  questionId: string;
+  questionTitle: string;
+  mastered: boolean;
+  reviewCount: number;
+  createdAt: number;
+  updatedAt: number;
+  lastReviewedAt: number | null;
+}
+
+export interface StudyTermExplanation {
+  meaning: string;
+  enemTip: string;
+}
+

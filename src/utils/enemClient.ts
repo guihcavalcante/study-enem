@@ -44,6 +44,8 @@ import type {
   QuestionsApiResponse,
   SemanticIndexDocument,
   SemanticIndexItem,
+  StudyNoteCategory,
+  StudyTermExplanation,
   TriLevel,
 } from '../types/enem';
 
@@ -1672,6 +1674,82 @@ REGRAS ESTRITAS DA BANCA INEP:
     throw new Error(formatGeminiError(err));
   }
 }
+
+/**
+ * Explicação rápida e pedagógica sob demanda de uma palavra, termo técnico ou conceito
+ * encontrado durante a resolução de uma questão do ENEM.
+ * Só é acionada quando o estudante clica explicitamente no botão de auxílio.
+ */
+export async function explainStudyTermWithGemini(params: {
+  term: string;
+  category: StudyNoteCategory;
+  discipline: ConcreteDiscipline;
+  topic?: string;
+  contextSnippet?: string;
+}): Promise<StudyTermExplanation> {
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Você pode escrever a definição com suas próprias palavras ou configurar a chave IA.'
+    );
+  }
+
+  const trimmedTerm = params.term.trim();
+  const contextLine = params.contextSnippet?.trim()
+    ? `\nTrecho ou contexto da questão: "${params.contextSnippet.trim()}"`
+    : '';
+  const topicLine = params.topic?.trim() ? `\nAssunto da questão: ${params.topic.trim()}` : '';
+
+  const prompt = `Explique de forma clara, simples e memorável para um estudante do Ensino Médio se preparando para o ENEM:
+
+Termo/ideia: "${trimmedTerm}"
+Tipo de anotação: ${params.category}
+Área ENEM: ${params.discipline}${topicLine}${contextLine}
+
+Retorne estritamente em JSON:
+- meaning: explicação direta em 1 a 2 frases em português acessível (sem jargão desnecessário), pronta para o aluno entender e adaptar com suas próprias palavras.
+- enemTip: 1 frase curta mostrando como o ENEM costuma cobrar ou usar esse termo/conceito nas provas.`;
+
+  try {
+    const response = await generateWithModelFallback(
+      ai,
+      {
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Você é um professor de cursinho ENEM didático e objetivo. Explique termos e conceitos de forma clara, precisa e sem enrolação em português do Brasil.',
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              meaning: { type: Type.STRING },
+              enemTip: { type: Type.STRING },
+            },
+            required: ['meaning', 'enemTip'],
+          },
+        },
+      },
+      { models: DIAGNOSTIC_MODEL_CHAIN }
+    );
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<StudyTermExplanation>;
+    const meaning = typeof parsed.meaning === 'string' ? parsed.meaning.trim() : '';
+    const enemTip = typeof parsed.enemTip === 'string' ? parsed.enemTip.trim() : '';
+
+    if (!meaning) {
+      throw new Error('A IA não retornou uma explicação clara. Tente novamente.');
+    }
+
+    return {
+      meaning: meaning.slice(0, 1200),
+      enemTip: enemTip.slice(0, 380),
+    };
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
 
 
 

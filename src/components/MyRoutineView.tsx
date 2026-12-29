@@ -41,6 +41,7 @@ interface MyRoutineViewProps {
   reviewRadar: ReviewRadarEntry[];
   completedTopicIds: ReadonlySet<string>;
   savedErrorsCount: number;
+  studyNotesCount?: number;
   onSelectWeekIndex: (weekIndex: number) => void;
   onSaveTargetCourse: (next: TargetCourseConfig) => void;
   onToggleTopicStudied: (topic: SyllabusTopic) => void;
@@ -49,6 +50,7 @@ interface MyRoutineViewProps {
   onStartMicroReview: (entry: ReviewRadarEntry) => void;
   onOpenSyllabus: () => void;
   onOpenNotebook: () => void;
+  onOpenNotes?: () => void;
 }
 
 function formatUpcomingPrefix(nextReviewAt: number): string {
@@ -65,6 +67,7 @@ export function MyRoutineView({
   reviewRadar,
   completedTopicIds,
   savedErrorsCount,
+  studyNotesCount = 0,
   onSelectWeekIndex,
   onSaveTargetCourse,
   onToggleTopicStudied,
@@ -73,6 +76,7 @@ export function MyRoutineView({
   onStartMicroReview,
   onOpenSyllabus,
   onOpenNotebook,
+  onOpenNotes,
 }: MyRoutineViewProps) {
   const [isPriorityModalOpen, setIsPriorityModalOpen] = useState(false);
   const [isRoadmapOpen, setIsRoadmapOpen] = useState(false);
@@ -574,7 +578,7 @@ export function MyRoutineView({
       {/* Quiet Unboxed Progress Pulse */}
       <footer
         aria-label="Resumo geral de evolução"
-        className="grid grid-cols-1 gap-4 border-t border-[#E7E5DF] pt-6 sm:grid-cols-3 dark:border-[#1E222B]"
+        className="grid grid-cols-2 gap-4 border-t border-[#E7E5DF] pt-6 sm:grid-cols-4 dark:border-[#1E222B]"
       >
         <button
           type="button"
@@ -587,7 +591,7 @@ export function MyRoutineView({
               {progress.overall.percent}%
             </span>
             <span className="font-mono text-xs tabular-nums text-[#8C867C] dark:text-[#6E7789]">
-              {progress.overall.completed}/{progress.overall.total} assuntos
+              {progress.overall.completed}/{progress.overall.total}
             </span>
           </div>
         </button>
@@ -597,13 +601,13 @@ export function MyRoutineView({
           onClick={onOpenSyllabus}
           className="group text-left space-y-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
         >
-          <span className="text-xs text-[#78716C] dark:text-[#8E96A8]">Base 80/20 (Alta incidência)</span>
+          <span className="text-xs text-[#78716C] dark:text-[#8E96A8]">Base 80/20</span>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-lg font-bold tabular-nums text-[#18181B] group-hover:text-indigo-700 transition-colors dark:text-[#F4F5F7] dark:group-hover:text-indigo-300">
               {progress.highIncidence.percent}%
             </span>
             <span className="font-mono text-xs tabular-nums text-[#8C867C] dark:text-[#6E7789]">
-              {progress.highIncidence.completed}/{progress.highIncidence.total} prioritários
+              {progress.highIncidence.completed}/{progress.highIncidence.total}
             </span>
           </div>
         </button>
@@ -619,7 +623,24 @@ export function MyRoutineView({
               {savedErrorsCount}
             </span>
             <span className="text-xs text-[#8C867C] dark:text-[#6E7789]">
-              {savedErrorsCount === 1 ? 'questão salva' : 'questões salvas'}
+              {savedErrorsCount === 1 ? 'questão' : 'questões'}
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          data-testid="routine-open-notes-btn"
+          onClick={onOpenNotes ?? onOpenNotebook}
+          className="group text-left space-y-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+        >
+          <span className="text-xs text-[#78716C] dark:text-[#8E96A8]">Anotações</span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-lg font-bold tabular-nums text-[#18181B] group-hover:text-indigo-700 transition-colors dark:text-[#F4F5F7] dark:group-hover:text-indigo-300">
+              {studyNotesCount}
+            </span>
+            <span className="text-xs text-[#8C867C] dark:text-[#6E7789]">
+              {studyNotesCount === 1 ? 'card salvo' : 'cards salvos'}
             </span>
           </div>
         </button>

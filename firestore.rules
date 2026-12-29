@@ -60,6 +60,10 @@ service cloud.firestore {
       return val is string && val in ['guided', 'free'];
     }
 
+    function isValidNoteCategory(val) {
+      return val is string && val in ['vocabulario', 'conceito', 'pegadinha', 'insight'];
+    }
+
     function parentUserExists(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
@@ -496,6 +500,76 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidStudyNote(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'category',
+          'term',
+          'meaning',
+          'contextSnippet',
+          'discipline',
+          'topic',
+          'questionId',
+          'questionTitle',
+          'mastered',
+          'reviewCount',
+          'createdAtClient',
+          'updatedAtClient',
+          'lastReviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'category',
+          'term',
+          'meaning',
+          'contextSnippet',
+          'discipline',
+          'topic',
+          'questionId',
+          'questionTitle',
+          'mastered',
+          'reviewCount',
+          'createdAtClient',
+          'updatedAtClient',
+          'lastReviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidNoteCategory(data.category)
+        && data.term is string
+        && data.term.size() >= 1
+        && data.term.size() <= 160
+        && data.meaning is string
+        && data.meaning.size() >= 1
+        && data.meaning.size() <= 1500
+        && data.contextSnippet is string
+        && data.contextSnippet.size() <= 400
+        && isValidDiscipline(data.discipline)
+        && data.topic is string
+        && data.topic.size() <= 140
+        && data.questionId is string
+        && data.questionId.size() <= 128
+        && data.questionTitle is string
+        && data.questionTitle.size() <= 160
+        && data.mastered is bool
+        && data.reviewCount is number
+        && data.reviewCount >= 0
+        && data.reviewCount <= 5000
+        && data.createdAtClient is number
+        && data.createdAtClient > 0
+        && data.updatedAtClient is number
+        && data.updatedAtClient > 0
+        && data.lastReviewedAt is number
+        && data.lastReviewedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSharedLesson(data, topicKey) {
       return data.keys().hasAll([
           'createdByUid',
@@ -916,6 +990,47 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(essayId);
+      }
+
+      // --- Subcollection: /users/{userId}/studyNotes/{noteId} ---
+      match /studyNotes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidStudyNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidStudyNote(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtClient == existing().createdAtClient
+          && incoming().questionId == existing().questionId
+          && incoming().questionTitle == existing().questionTitle
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category',
+            'term',
+            'meaning',
+            'contextSnippet',
+            'discipline',
+            'topic',
+            'mastered',
+            'reviewCount',
+            'updatedAtClient',
+            'lastReviewedAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
       }
     }
   }

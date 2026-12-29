@@ -66,4 +66,14 @@ test('resolvePracticeShortcut handles arrow navigation and blocks shortcuts insi
     resolvePracticeShortcut({ ...baseCtx, key: 'c', ctrlKey: true }),
     null
   );
+  assert.deepEqual(resolvePracticeShortcut({ ...baseCtx, key: 'n' }), { type: 'note' });
+  assert.equal(
+    resolvePracticeShortcut({ ...baseCtx, key: 'n', targetTagName: 'TEXTAREA' }),
+    null
+  );
+  assert.equal(
+    resolvePracticeShortcut({ ...baseCtx, key: 'n', isModalOpen: true }),
+    null
+  );
 });
+

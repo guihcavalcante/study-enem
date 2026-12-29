@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hydrateGradedEssayFromFirestore,
+  hydrateStudyNoteFromFirestore,
   isValidBlueprintId,
   makeSafeDocId,
   mergeAttempts,
   mergeGradedEssays,
   mergeReviewRadar,
   mergeSavedErrors,
+  mergeStudyNotes,
   mergeTargetCourse,
   mergeWeeklyFocus,
 } from './cloudSync';
@@ -189,3 +191,33 @@ test('mergeGradedEssays deduplicates by id and hydrateGradedEssayFromFirestore r
   assert.equal(merged[0].id, 'essay_2');
   assert.equal(merged[1].gradedAt, 5000);
 });
+
+test('mergeStudyNotes deduplicates by id, prefers freshest update, and hydrates Firestore payloads cleanly', () => {
+  const hydrated = hydrateStudyNoteFromFirestore('note_1', {
+    category: 'vocabulario',
+    term: 'Hegemonia',
+    meaning: 'Liderança cultural ou política.',
+    contextSnippet: 'Apareceu na questão sobre indústria cultural.',
+    discipline: 'ciencias-humanas',
+    topic: 'Sociologia',
+    questionId: '2023-12',
+    questionTitle: 'Questão 12 - ENEM 2023',
+    mastered: true,
+    reviewCount: 2,
+    createdAtClient: 1000,
+    updatedAtClient: 5000,
+    lastReviewedAt: 4500,
+  });
+
+  assert.equal(hydrated.category, 'vocabulario');
+  assert.equal(hydrated.mastered, true);
+  assert.equal(hydrated.lastReviewedAt, 4500);
+
+  const staleLocal = { ...hydrated, meaning: 'Versão antiga', updatedAt: 2000 };
+  const secondNote = { ...hydrated, id: 'note_2', term: 'Eutrofização', updatedAt: 8000 };
+  const merged = mergeStudyNotes([staleLocal, secondNote], [hydrated]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 'note_2');
+  assert.equal(merged[1].meaning, 'Liderança cultural ou política.');
+});
+
