@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, MoreVertical, PlusSquare, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { resolveInstallActionMode } from '../utils/pwaEngine';
+import { BrandMark } from './BrandMark';
 
 interface PWAInstallButtonProps {
   variant?: 'topbar' | 'sidebar';
@@ -101,11 +102,7 @@ export function PWAInstallButton({
           <div className="relative z-10 w-full max-w-md rounded-2xl border border-[#E7E5DF] bg-[#F8F7F4] p-6 shadow-2xl space-y-5 dark:border-[#1E222B] dark:bg-[#13161C]">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src="/pwa-192x192.png"
-                  alt="Ícone do ENEM Master AI"
-                  className="h-11 w-11 rounded-xl border border-[#E7E5DF] shadow-xs shrink-0 dark:border-[#242936]"
-                />
+                <BrandMark size="md" glow />
                 <div className="min-w-0">
                   <h2
                     id="pwa-install-guide-title"

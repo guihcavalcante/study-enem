@@ -2,6 +2,7 @@ import { Cloud, Loader2, LogOut, Menu, Moon, Sun } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { ActiveView } from '../types/enem';
 import type { ThemeMode } from '../utils/theme';
+import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
@@ -63,6 +64,7 @@ export function TopBar({
             data-testid="topbar-section-path"
             className="flex items-center gap-2 min-w-0 text-sm whitespace-nowrap"
           >
+            <BrandMark size="xs" className="lg:hidden" />
             {section.group && (
               <>
                 <span className="hidden sm:inline text-[#78716C] dark:text-[#7F889B]">

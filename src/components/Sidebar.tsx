@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ActiveView } from '../types/enem';
+import { BrandLockup } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
@@ -100,16 +101,18 @@ export function Sidebar({
   const sidebarContent = (
     <div className="flex h-full flex-col">
       {/* Brand Header flush with TopBar h-14 */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-5">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
         <button
           type="button"
           onClick={() => {
             onChangeView('schedule');
             onCloseMobile();
           }}
-          className="font-display text-[15px] font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 rounded"
+          data-testid="sidebar-brand-logo"
+          aria-label="ENEM Master AI — Ir para Minha Rotina"
+          className="inline-flex items-center rounded-lg px-1 py-1 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
         >
-          ENEM Master AI
+          <BrandLockup size="sm" />
         </button>
 
         <button

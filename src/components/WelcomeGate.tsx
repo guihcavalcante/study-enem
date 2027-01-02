@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { ActiveView } from '../types/enem';
 import type { ThemeMode } from '../utils/theme';
+import { BrandLockup, BrandMark } from './BrandMark';
 
 interface WelcomeGateProps {
   localAttemptsCount: number;
@@ -78,9 +79,7 @@ export function WelcomeGate({
       {/* Clean Minimal Top Bar */}
       <header className="h-16 border-b border-[#E7E5DF]/80 px-6 sm:px-10 dark:border-[#1E222B]">
         <div className="mx-auto flex h-full max-w-5xl items-center justify-between gap-4">
-          <span className="font-display text-base font-bold tracking-tight text-[#18181B] dark:text-[#F4F5F7] whitespace-nowrap shrink-0">
-            ENEM Master AI
-          </span>
+          <BrandLockup size="sm" />
 
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -115,9 +114,17 @@ export function WelcomeGate({
           {/* Left Column */}
           <div className="lg:col-span-7 space-y-7">
             <div className="space-y-4">
-              <p className="text-xs font-semibold tracking-wide text-indigo-600 dark:text-indigo-400">
-                Estudo diário focado para o ENEM
-              </p>
+              <div className="flex items-center gap-3.5">
+                <BrandMark size="lg" glow />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold tracking-wide text-indigo-600 dark:text-indigo-400">
+                    Estudo diário focado para o ENEM
+                  </p>
+                  <p className="text-xs text-[#78716C] dark:text-[#8E96A8]">
+                    Rotina · Edital 80/20 · Redação Nota 1000 · Simulados
+                  </p>
+                </div>
+              </div>
 
               <h1 className="font-display text-3xl font-bold tracking-tight text-[#18181B] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] max-w-xl dark:text-[#F4F5F7]">
                 Clareza para saber o que estudar hoje e dominar a prova.
