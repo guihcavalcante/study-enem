@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertCircle,
+  Award,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,7 +16,10 @@ import {
   PenLine,
   Send,
   Sparkles,
+  Target,
   Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
 import {
   C5_INTERVENTION_CHECKLIST,
@@ -24,7 +29,9 @@ import {
   MAX_ENEM_LINES,
   MIN_ENEM_LINES,
   MIN_ENEM_WORDS,
+  analyzeEssaySilently,
   assembleGuidedEssay,
+  computeCompetencyEvolution,
   computeEssayHistoryStats,
   countCheckedC5Elements,
   countEssayChars,
@@ -36,16 +43,25 @@ import {
   getScoreBandLabel,
   splitTextIntoGuidedBlocks,
 } from '../utils/essayEngine';
-import { gradeEssayWithGemini } from '../utils/enemClient';
+import {
+  gradeEssayWithGemini,
+  transcribeHandwrittenEssayWithGemini,
+} from '../utils/enemClient';
+import { prepareEssayPhotoBase64 } from '../utils/essayImageHelper';
 import { loadEssayDraft, saveEssayDraftToStorage } from '../utils/storage';
 import { EssayArsenalDrawer } from './EssayArsenalDrawer';
+import { EssayExpressTrainer } from './EssayExpressTrainer';
 import { EssayReportCard } from './EssayReportCard';
+import { EssaySilentAnalyzer } from './EssaySilentAnalyzer';
+import { EssayXrayView } from './EssayXrayView';
 import type {
   C5ElementId,
   EssayConnectorStage,
   EssayWritingMode,
+  ExpressParagraphBlockType,
   GradedEssayEntry,
   GuidedEssayDraft,
+  InepCompetencyId,
 } from '../types/enem';
 
 interface EssayWorkshopViewProps {
@@ -56,8 +72,14 @@ interface EssayWorkshopViewProps {
   hasGeminiKey: boolean;
 }
 
-type EssayTab = 'guided' | 'free' | 'history';
+type EssayTab = 'guided' | 'free' | 'express' | 'xray' | 'history';
 type GuidedBlockKey = 'intro' | 'dev1' | 'dev2' | 'conclusion';
+
+function suggestedExpressBlockForCompetency(id: InepCompetencyId): ExpressParagraphBlockType {
+  if (id === 'C5') return 'c5';
+  if (id === 'C2') return 'intro';
+  return 'development';
+}
 
 interface GuidedStepSpec {
   key: GuidedBlockKey;
@@ -151,6 +173,15 @@ export function EssayWorkshopView({
   const [gradingError, setGradingError] = useState<string | null>(null);
   const [activeReport, setActiveReport] = useState<GradedEssayEntry | null>(null);
 
+  // Express Trainer preselected block
+  const [expressBlockType, setExpressBlockType] = useState<ExpressParagraphBlockType>('c5');
+
+  // Handwritten photo upload (Folha Livre multimodal vision)
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoStage, setPhotoStage] = useState<'idle' | 'transcribing' | 'grading'>('idle');
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+
   const selectedProposal = useMemo(
     () => (selectedProposalId === 'custom' ? null : findCuratedProposalById(selectedProposalId) ?? CURATED_ESSAY_PROPOSALS[0]),
     [selectedProposalId]
@@ -176,6 +207,16 @@ export function EssayWorkshopView({
   const lengthStatus = useMemo(() => getEssayLengthStatus(activeEssayText), [activeEssayText]);
   const checkedC5Count = useMemo(() => countCheckedC5Elements(guided.c5Checklist), [guided.c5Checklist]);
   const historyStats = useMemo(() => computeEssayHistoryStats(gradedEssays), [gradedEssays]);
+  const competencyEvolution = useMemo(
+    () => computeCompetencyEvolution(gradedEssays),
+    [gradedEssays]
+  );
+
+  const guidedSilentAnalysis = useMemo(() => analyzeEssaySilently(guided), [guided]);
+  const freeSilentAnalysis = useMemo(
+    () => analyzeEssaySilently(splitTextIntoGuidedBlocks(freeText)),
+    [freeText]
+  );
 
   // Persist active draft locally so students never lose their work
   useEffect(() => {
@@ -335,11 +376,122 @@ export function EssayWorkshopView({
     setActiveTab(entry.mode === 'free' ? 'free' : 'guided');
   };
 
+  const handlePracticeThemeFromXray = (theme: string) => {
+    const normalizedTarget = theme.trim().toLowerCase();
+    const matched = CURATED_ESSAY_PROPOSALS.find(
+      (proposal) => proposal.title.trim().toLowerCase() === normalizedTarget
+    );
+    if (matched) {
+      setSelectedProposalId(matched.id);
+    } else {
+      setSelectedProposalId('custom');
+      setCustomTheme(theme);
+    }
+    setActiveReport(null);
+    setGradingError(null);
+    setActiveStep('intro');
+    setActiveTab('guided');
+  };
+
+  const handleHandwrittenPhotoSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset input so selecting the same file again still triggers onChange
+    event.target.value = '';
+    if (!file) return;
+
+    setGradingError(null);
+    setPhotoNotice(null);
+
+    if (!effectiveTheme || effectiveTheme.length < 8) {
+      setGradingError('Escolha ou digite o tema da redação acima antes de enviar a foto do caderno.');
+      return;
+    }
+
+    setPhotoStage('transcribing');
+    setIsGrading(true);
+
+    try {
+      const prepared = await prepareEssayPhotoBase64(file);
+      setPhotoPreviewUrl(prepared.previewUrl);
+
+      const transcription = await transcribeHandwrittenEssayWithGemini({
+        imageBase64: prepared.base64,
+        mimeType: prepared.mimeType,
+        theme: effectiveTheme,
+      });
+
+      setFreeText(transcription.transcribedText);
+      if (transcription.essayTitle) {
+        setEssayTitle(transcription.essayTitle);
+      }
+
+      const transcribedWords = countEssayWords(transcription.transcribedText);
+      const transcribedLines = estimateEssayLines(transcription.transcribedText);
+
+      if (transcribedWords < MIN_ENEM_WORDS || transcribedLines < MIN_ENEM_LINES) {
+        setPhotoNotice(
+          `Redação transcrita (~${transcribedLines} linhas, ${transcribedWords} palavras). Revise o texto na folha abaixo antes de enviar para correção completa (mínimo oficial: ${MIN_ENEM_LINES} linhas).${
+            transcription.legibilityNote ? ` Observação: ${transcription.legibilityNote}` : ''
+          }`
+        );
+        return;
+      }
+
+      if (transcription.legibilityNote) {
+        setPhotoNotice(`Foto transcrita com ressalva: ${transcription.legibilityNote}`);
+      } else {
+        setPhotoNotice('Foto transcrita com sucesso! Correção automática nas 5 competências concluída.');
+      }
+
+      setPhotoStage('grading');
+      const motivatingSummary = selectedProposal
+        ? selectedProposal.motivatingTexts
+            .map((t) => `${t.label} (${t.source}): ${t.excerpt}`)
+            .join('\n')
+        : undefined;
+
+      const correction = await gradeEssayWithGemini({
+        theme: effectiveTheme,
+        essayTitle: (transcription.essayTitle || essayTitle).trim() || undefined,
+        essayText: transcription.transcribedText,
+        motivatingSummary,
+      });
+
+      const entry: GradedEssayEntry = {
+        id: `essay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        proposalId: selectedProposalId,
+        theme: effectiveTheme,
+        essayTitle: (transcription.essayTitle || essayTitle).trim(),
+        axisLabel: effectiveAxisLabel,
+        mode: 'free',
+        essayText: transcription.transcribedText,
+        wordCount: transcribedWords,
+        estimatedLines: transcribedLines,
+        gradedAt: Date.now(),
+        correction,
+      };
+
+      onSaveGradedEssay(entry);
+      setActiveReport(entry);
+    } catch (err) {
+      setGradingError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível ler ou corrigir a foto da redação. Tente tirar uma foto bem iluminada da folha.'
+      );
+    } finally {
+      setPhotoStage('idle');
+      setIsGrading(false);
+    }
+  };
+
   const handleStartNewEssay = () => {
     setActiveReport(null);
     setEssayTitle('');
     setGuided(createEmptyGuidedDraft());
     setFreeText('');
+    setPhotoPreviewUrl(null);
+    setPhotoNotice(null);
     setActiveStep('intro');
     setActiveTab('guided');
   };
@@ -388,13 +540,15 @@ export function EssayWorkshopView({
 
       {/* Top Segmented Mode Switcher */}
       <div
-        className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#E7E5DF] bg-white p-1 dark:border-[#1E222B] dark:bg-[#14171F]"
+        className="flex w-full flex-wrap items-center gap-1 rounded-xl border border-[#E7E5DF] bg-white p-1 sm:inline-flex sm:w-auto dark:border-[#1E222B] dark:bg-[#14171F]"
         role="tablist"
         aria-label="Modos de redação"
       >
         {[
           { id: 'guided' as const, label: 'Oficina Guiada', icon: Layers },
-          { id: 'free' as const, label: 'Folha Oficial Livre', icon: FileText },
+          { id: 'free' as const, label: 'Folha Livre', icon: FileText },
+          { id: 'express' as const, label: 'Treino Express', icon: Zap },
+          { id: 'xray' as const, label: 'Raio-X Nota 1000', icon: Award },
           {
             id: 'history' as const,
             label:
@@ -414,13 +568,13 @@ export function EssayWorkshopView({
               aria-selected={active}
               data-testid={`essay-mode-${tab.id}`}
               onClick={() => handleSwitchTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition sm:text-sm ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition sm:gap-2 sm:px-3.5 sm:text-sm ${
                 active
                   ? 'bg-indigo-600 text-white dark:bg-indigo-500'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
               <span>{tab.label}</span>
             </button>
           );
@@ -437,6 +591,15 @@ export function EssayWorkshopView({
           }}
           onRewriteTheme={handleRewriteEntry}
           onNewEssay={handleStartNewEssay}
+        />
+      ) : activeTab === 'xray' ? (
+        <EssayXrayView onPracticeTheme={handlePracticeThemeFromXray} />
+      ) : activeTab === 'express' ? (
+        <EssayExpressTrainer
+          initialBlockType={expressBlockType}
+          hasGeminiKey={hasGeminiKey}
+          onOpenGeminiKeyModal={onOpenGeminiKeyModal}
+          onOpenArsenal={() => setIsArsenalOpen(true)}
         />
       ) : activeTab === 'history' ? (
         /* History View — Minhas Redações */
@@ -500,6 +663,117 @@ export function EssayWorkshopView({
                   </div>
                 </div>
               </section>
+
+              {/* Competency Evolution (C1–C5) + Lowest-Average Focus Callout */}
+              {competencyEvolution.weakest && (
+                <section
+                  className="rounded-2xl border border-[#E7E5DF] bg-white p-5 dark:border-[#1E222B] dark:bg-[#14171F]"
+                  data-testid="competency-evolution-panel"
+                >
+                  <div className="flex flex-col gap-4 border-b border-[#E7E5DF] pb-4 lg:flex-row lg:items-center lg:justify-between dark:border-[#1E222B]">
+                    <div>
+                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                        Evolução por Competência (C1–C5)
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Média histórica nas 5 competências do INEP com foco automático no seu maior ponto de ganho.
+                      </p>
+                    </div>
+
+                    <div
+                      className="flex flex-col gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 dark:border-amber-500/30 dark:bg-amber-500/10"
+                      data-testid="weakest-competency-callout"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <Target className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div className="text-xs">
+                          <div className="font-semibold text-amber-950 dark:text-amber-100">
+                            Prioridade de foco: {competencyEvolution.weakest.id} ·{' '}
+                            {competencyEvolution.weakest.shortLabel} (média{' '}
+                            {competencyEvolution.weakest.average}/200)
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-amber-800/90 dark:text-amber-200/80">
+                            {competencyEvolution.weakest.focus}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpressBlockType(
+                            suggestedExpressBlockForCompetency(competencyEvolution.weakest!.id)
+                          );
+                          setActiveTab('express');
+                        }}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                        <span>Treinar no Express</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
+                    {competencyEvolution.stats.map((stat) => {
+                      const isWeakest = competencyEvolution.weakest?.id === stat.id;
+                      const isStrongest =
+                        competencyEvolution.strongest?.id === stat.id && !isWeakest;
+                      const widthPercent = Math.min(100, Math.round((stat.average / 200) * 100));
+
+                      return (
+                        <div
+                          key={stat.id}
+                          data-testid={`evolution-comp-${stat.id}`}
+                          className={`rounded-xl border p-3.5 ${
+                            isWeakest
+                              ? 'border-amber-300 bg-amber-50/40 dark:border-amber-500/40 dark:bg-amber-500/10'
+                              : 'border-[#E7E5DF] bg-[#F8F7F4]/60 dark:border-[#1E222B] dark:bg-[#0D0F13]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {stat.id}
+                            </span>
+                            {isWeakest ? (
+                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                Menor média
+                              </span>
+                            ) : isStrongest ? (
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                Ponto forte
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {stat.shortLabel}
+                          </div>
+                          <div className="mt-2 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
+                            {stat.average}
+                            <span className="text-xs font-normal text-slate-400">/200</span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                            <div
+                              className={`h-full rounded-full ${
+                                isWeakest
+                                  ? 'bg-amber-500'
+                                  : stat.average >= 160
+                                  ? 'bg-emerald-500'
+                                  : 'bg-indigo-500'
+                              }`}
+                              style={{ width: `${widthPercent}%` }}
+                            />
+                          </div>
+                          {stat.latestScore !== null && (
+                            <div className="mt-1.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                              Última: {stat.latestScore}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
               {/* Hairline History List */}
               <section className="divide-y divide-[#E7E5DF] overflow-hidden rounded-2xl border border-[#E7E5DF] bg-white dark:divide-[#1E222B] dark:border-[#1E222B] dark:bg-[#14171F]">
@@ -999,6 +1273,15 @@ export function EssayWorkshopView({
                     )}
                   </div>
 
+                  {/* Silent Real-Time Analyzer (Pure JS — Zero AI) */}
+                  <div className="mt-3.5">
+                    <EssaySilentAnalyzer
+                      analysis={guidedSilentAnalysis}
+                      hasText={assembledGuidedText.trim().length > 0}
+                      compact
+                    />
+                  </div>
+
                   {/* Submit Action */}
                   <div className="mt-4 space-y-2.5">
                     <button
@@ -1062,8 +1345,8 @@ export function EssayWorkshopView({
               className="mx-auto max-w-4xl rounded-2xl border border-[#E7E5DF] bg-white p-5 sm:p-6 dark:border-[#1E222B] dark:bg-[#14171F]"
               data-testid="free-sheet-panel"
             >
-              {/* Top Metrics Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E5DF] pb-4 dark:border-[#1E222B]">
+              {/* Top Metrics Bar + Handwritten Photo Upload */}
+              <div className="flex flex-col gap-3 border-b border-[#E7E5DF] pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#1E222B]">
                 <div>
                   <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                     Folha Oficial do ENEM
@@ -1071,14 +1354,92 @@ export function EssayWorkshopView({
                   <p className="text-xs text-slate-500 dark:text-slate-400">{lengthHintText}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums">
-                  <span className={`font-semibold ${lengthToneClass}`} data-testid="free-line-counter">
-                    ~{estimatedLines} / {MAX_ENEM_LINES} linhas
-                  </span>
-                  <span className="text-slate-500 dark:text-slate-400">{wordCount} palavras</span>
-                  <span className="text-slate-400">{charCount} caracteres</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => void handleHandwrittenPhotoSelected(e)}
+                    data-testid="handwritten-photo-input"
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={isGrading}
+                    onClick={() => photoInputRef.current?.click()}
+                    data-testid="upload-handwritten-btn"
+                    className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+                  >
+                    {photoStage !== 'idle' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Camera className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {photoStage === 'transcribing'
+                        ? 'Lendo foto do caderno...'
+                        : photoStage === 'grading'
+                        ? 'Corrigindo redação...'
+                        : 'Corrigir Foto do Caderno'}
+                    </span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums">
+                    <span className={`font-semibold ${lengthToneClass}`} data-testid="free-line-counter">
+                      ~{estimatedLines} / {MAX_ENEM_LINES} linhas
+                    </span>
+                    <span className="text-slate-500 dark:text-slate-400">{wordCount} palavras</span>
+                    <span className="hidden text-slate-400 sm:inline">{charCount} caracteres</span>
+                  </div>
                 </div>
               </div>
+
+              {/* Handwritten Photo Progress / Preview Notice */}
+              {(photoStage !== 'idle' || photoNotice) && (
+                <div
+                  className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3 text-xs text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200"
+                  data-testid="handwritten-photo-banner"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {photoPreviewUrl && (
+                      <img
+                        src={photoPreviewUrl}
+                        alt="Prévia da folha manuscrita enviada"
+                        className="h-12 w-10 shrink-0 rounded-md border border-indigo-200 object-cover dark:border-indigo-500/40"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      {photoStage === 'transcribing' ? (
+                        <span className="inline-flex items-center gap-2 font-medium">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          1/2 Transcrevendo sua folha manuscrita com visão Gemini...
+                        </span>
+                      ) : photoStage === 'grading' ? (
+                        <span className="inline-flex items-center gap-2 font-medium">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          2/2 Transcrição concluída! Aplicando correção oficial nas 5 competências...
+                        </span>
+                      ) : (
+                        <span>{photoNotice}</span>
+                      )}
+                    </div>
+                  </div>
+                  {photoStage === 'idle' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoNotice(null);
+                        setPhotoPreviewUrl(null);
+                      }}
+                      aria-label="Fechar aviso da foto"
+                      className="rounded-md p-1 text-indigo-600 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Optional Title */}
               <div className="mt-4">
@@ -1102,12 +1463,20 @@ export function EssayWorkshopView({
                 </label>
                 <textarea
                   id="free-essay-textarea"
-                  rows={18}
+                  rows={11}
                   value={freeText}
                   onChange={(e) => setFreeText(e.target.value)}
                   data-testid="free-essay-textarea"
-                  placeholder="Escreva sua redação dissertativo-argumentativa em prosa aqui, separando os parágrafos com uma linha em branco (Introdução, Desenvolvimento 1, Desenvolvimento 2 e Conclusão com proposta de intervenção)..."
+                  placeholder="Escreva sua redação dissertativo-argumentativa em prosa aqui (ou envie uma foto do seu caderno acima), separando os parágrafos com uma linha em branco (Introdução, Desenvolvimento 1, Desenvolvimento 2 e Conclusão com proposta de intervenção)..."
                   className="w-full resize-y rounded-xl border border-[#E7E5DF] bg-[#F8F7F4]/60 p-5 text-[15px] leading-8 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-[#1E222B] dark:bg-[#0D0F13] dark:text-slate-100 dark:focus:bg-[#0D0F13]"
+                />
+              </div>
+
+              {/* Silent Real-Time Analyzer (Pure JS — Zero AI) */}
+              <div className="mt-3.5">
+                <EssaySilentAnalyzer
+                  analysis={freeSilentAnalysis}
+                  hasText={freeText.trim().length > 0}
                 />
               </div>
 
@@ -1178,7 +1547,7 @@ export function EssayWorkshopView({
         onClose={() => setIsArsenalOpen(false)}
         preferredAxis={selectedProposal?.axis}
         preferredStage={activeStepSpec.connectorStage}
-        canInsert={activeTab !== 'history' && !activeReport}
+        canInsert={(activeTab === 'guided' || activeTab === 'free') && !activeReport}
         onInsertText={handleInsertFromArsenal}
       />
     </div>

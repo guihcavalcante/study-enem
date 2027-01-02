@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { QuestionStage } from './components/QuestionStage';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
 import { ErrorNotebookView } from './components/ErrorNotebookView';
@@ -2098,6 +2099,8 @@ export default function App() {
           setNoteDrawerInitialTerm('');
         }}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

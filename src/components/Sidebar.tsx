@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ActiveView } from '../types/enem';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   activeView: ActiveView;
@@ -221,6 +222,8 @@ export function Sidebar({
             {isAiActive ? 'Ativa' : 'Configurar'}
           </span>
         </button>
+
+        <PWAInstallButton variant="sidebar" onAfterClick={onCloseMobile} />
       </div>
     </div>
   );

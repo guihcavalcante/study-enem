@@ -4,14 +4,22 @@ import {
 } from '../data/essayResources';
 import type {
   C5ElementId,
+  CompetencyAverageStat,
+  EssayCompetencyEvolution,
   EssayCorrectionResult,
   EssayProposal,
+  EssaySilentAnalysis,
   EssaySurgicalRewrite,
+  ExpressParagraphBlockType,
+  ExpressParagraphCheckItem,
+  ExpressParagraphFeedback,
   GradedEssayEntry,
   GuidedEssayDraft,
   InepCompetencyFeedback,
   InepCompetencyId,
   InepCompetencyScore,
+  ParagraphConnectorStatus,
+  RepeatedWordAlert,
 } from '../types/enem';
 
 export const MAX_ENEM_LINES = 30;
@@ -291,4 +299,436 @@ export function getCompetencyLevelLabel(score: InepCompetencyScore): string {
 
 export function findCuratedProposalById(proposalId: string): EssayProposal | undefined {
   return CURATED_ESSAY_PROPOSALS.find((proposal) => proposal.id === proposalId);
+}
+
+export function pickRandomEssayProposal(excludeId?: string): EssayProposal {
+  const pool = excludeId
+    ? CURATED_ESSAY_PROPOSALS.filter((proposal) => proposal.id !== excludeId)
+    : CURATED_ESSAY_PROPOSALS;
+  const source = pool.length > 0 ? pool : CURATED_ESSAY_PROPOSALS;
+  const idx = Math.floor(Math.random() * source.length);
+  return source[idx] ?? CURATED_ESSAY_PROPOSALS[0];
+}
+
+const PORTUGUESE_STOPWORDS_GT4 = new Set<string>([
+  'sobre',
+  'entre',
+  'ainda',
+  'assim',
+  'porque',
+  'quando',
+  'tambem',
+  'muito',
+  'muitos',
+  'muitas',
+  'pelos',
+  'pelas',
+  'nesse',
+  'nessa',
+  'nesses',
+  'nessas',
+  'desse',
+  'dessa',
+  'desses',
+  'dessas',
+  'neste',
+  'nesta',
+  'nestes',
+  'nestas',
+  'deste',
+  'desta',
+  'destes',
+  'destas',
+  'outro',
+  'outra',
+  'outros',
+  'outras',
+  'todos',
+  'todas',
+  'sendo',
+  'foram',
+  'seria',
+  'seriam',
+  'podem',
+  'possa',
+  'possam',
+  'estar',
+  'estao',
+  'estava',
+  'tendo',
+  'fazer',
+  'atraves',
+  'diante',
+  'apenas',
+  'tanto',
+  'tanta',
+  'mesmo',
+  'mesma',
+  'mesmos',
+  'mesmas',
+  'antes',
+  'depois',
+  'durante',
+  'contra',
+  'entao',
+  'porem',
+  'contudo',
+  'entretanto',
+  'todavia',
+  'portanto',
+  'ademais',
+  'outrossim',
+  'enquanto',
+  'embora',
+  'apesar',
+  'quais',
+  'haviam',
+  'sejam',
+  'devem',
+  'deveria',
+  'desde',
+  'senao',
+  'disso',
+  'nisso',
+  'aquilo',
+  'aquele',
+  'aquela',
+  'aqueles',
+  'aquelas',
+  'esses',
+  'essas',
+  'estes',
+  'estas',
+  'forma',
+  'modo',
+  'maneira',
+  'meio',
+  'torna',
+  'torna-se',
+  'vezes',
+  'assim',
+]);
+
+function normalizePortugueseToken(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Analisador Silencioso (JS puro — Zero IA):
+ * Detecta palavras significativas (> 4 letras, fora das stopwords funcionais)
+ * repetidas 3 ou mais vezes no texto, protegendo a Competência 4 (coesão lexical).
+ */
+export function analyzeWordRepetitions(text: string): RepeatedWordAlert[] {
+  const matches = text.match(/[a-zA-ZÀ-ÿ]+/g);
+  if (!matches || matches.length === 0) return [];
+
+  const counts = new Map<string, { word: string; count: number }>();
+
+  for (const rawWord of matches) {
+    const normalized = normalizePortugueseToken(rawWord);
+    if (normalized.length <= 4) continue;
+    if (PORTUGUESE_STOPWORDS_GT4.has(normalized)) continue;
+
+    const lowerDisplay = rawWord.toLowerCase();
+    const existing = counts.get(normalized);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(normalized, { word: lowerDisplay, count: 1 });
+    }
+  }
+
+  return Array.from(counts.entries())
+    .filter(([, item]) => item.count >= 3)
+    .map(([normalized, item]) => ({
+      normalized,
+      word: item.word,
+      count: item.count,
+    }))
+    .sort((a, b) => b.count - a.count || a.normalized.localeCompare(b.normalized))
+    .slice(0, 6);
+}
+
+const INTERPARAGRAPH_CONNECTOR_PATTERNS: Record<
+  'dev1' | 'dev2' | 'conclusion',
+  {
+    label: string;
+    suggestion: string;
+    operators: Array<{ normalized: string; display: string }>;
+  }
+> = {
+  dev1: {
+    label: 'Desenv. 1',
+    suggestion: 'Inicie o D1 com um operador como "Em primeiro plano,", "Primeiramente," ou "Diante desse cenário,".',
+    operators: [
+      { normalized: 'em primeiro plano', display: 'Em primeiro plano' },
+      { normalized: 'em primeira analise', display: 'Em primeira análise' },
+      { normalized: 'em uma primeira analise', display: 'Em uma primeira análise' },
+      { normalized: 'em primeiro lugar', display: 'Em primeiro lugar' },
+      { normalized: 'primeiramente', display: 'Primeiramente' },
+      { normalized: 'inicialmente', display: 'Inicialmente' },
+      { normalized: 'sob uma analise inicial', display: 'Sob uma análise inicial' },
+      { normalized: 'a principio', display: 'A princípio' },
+      { normalized: 'de inicio', display: 'De início' },
+      { normalized: 'antes de tudo', display: 'Antes de tudo' },
+      { normalized: 'diante desse cenario', display: 'Diante desse cenário' },
+      { normalized: 'nesse contexto', display: 'Nesse contexto' },
+      { normalized: 'nesse sentido', display: 'Nesse sentido' },
+      { normalized: 'sob esse vies', display: 'Sob esse viés' },
+      { normalized: 'sob essa otica', display: 'Sob essa ótica' },
+      { normalized: 'a luz disso', display: 'À luz disso' },
+      { normalized: 'acerca disso', display: 'Acerca disso' },
+      { normalized: 'mormente', display: 'Mormente' },
+      { normalized: 'com efeito', display: 'Com efeito' },
+      { normalized: 'de fato', display: 'De fato' },
+    ],
+  },
+  dev2: {
+    label: 'Desenv. 2',
+    suggestion: 'Inicie o D2 com um conectivo interparágrafo como "Ademais,", "Outrossim," ou "Além disso,".',
+    operators: [
+      { normalized: 'ademais', display: 'Ademais' },
+      { normalized: 'outrossim', display: 'Outrossim' },
+      { normalized: 'alem disso', display: 'Além disso' },
+      { normalized: 'paralelamente', display: 'Paralelamente' },
+      { normalized: 'em segundo plano', display: 'Em segundo plano' },
+      { normalized: 'em segunda analise', display: 'Em segunda análise' },
+      { normalized: 'em segundo lugar', display: 'Em segundo lugar' },
+      { normalized: 'soma-se a isso', display: 'Soma-se a isso' },
+      { normalized: 'somado a isso', display: 'Somado a isso' },
+      { normalized: 'por outro lado', display: 'Por outro lado' },
+      { normalized: 'contudo', display: 'Contudo' },
+      { normalized: 'entretanto', display: 'Entretanto' },
+      { normalized: 'todavia', display: 'Todavia' },
+      { normalized: 'nao obstante', display: 'Não obstante' },
+      { normalized: 'no entanto', display: 'No entanto' },
+      { normalized: 'concomitantemente', display: 'Concomitantemente' },
+      { normalized: 'em contrapartida', display: 'Em contrapartida' },
+      { normalized: 'de maneira analoga', display: 'De maneira análoga' },
+      { normalized: 'analogamente', display: 'Analogamente' },
+      { normalized: 'ainda nesse sentido', display: 'Ainda nesse sentido' },
+      { normalized: 'sob outra perspectiva', display: 'Sob outra perspectiva' },
+      { normalized: 'por conseguinte', display: 'Por conseguinte' },
+      { normalized: 'consequentemente', display: 'Consequentemente' },
+    ],
+  },
+  conclusion: {
+    label: 'Conclusão',
+    suggestion: 'Inicie a Conclusão com um conectivo conclusivo como "Portanto,", "Logo," ou "Dessa forma,".',
+    operators: [
+      { normalized: 'portanto', display: 'Portanto' },
+      { normalized: 'logo', display: 'Logo' },
+      { normalized: 'dessa forma', display: 'Dessa forma' },
+      { normalized: 'desse modo', display: 'Desse modo' },
+      { normalized: 'dessa maneira', display: 'Dessa maneira' },
+      { normalized: 'dessarte', display: 'Dessarte' },
+      { normalized: 'destarte', display: 'Destarte' },
+      { normalized: 'em suma', display: 'Em suma' },
+      { normalized: 'diante do exposto', display: 'Diante do exposto' },
+      { normalized: 'diante disso', display: 'Diante disso' },
+      { normalized: 'assim', display: 'Assim' },
+      { normalized: 'por fim', display: 'Por fim' },
+      { normalized: 'infere-se', display: 'Infere-se' },
+      { normalized: 'depreende-se', display: 'Depreende-se' },
+      { normalized: 'conclui-se', display: 'Conclui-se' },
+      { normalized: 'em conclusao', display: 'Em conclusão' },
+      { normalized: 'frente a isso', display: 'Frente a isso' },
+      { normalized: 'sendo assim', display: 'Sendo assim' },
+      { normalized: 'posto isso', display: 'Posto isso' },
+      { normalized: 'dado o exposto', display: 'Dado o exposto' },
+      { normalized: 'em virtude dos fatos', display: 'Em virtude dos fatos' },
+      { normalized: 'urge, portanto', display: 'Urge, portanto' },
+    ],
+  },
+};
+
+function matchOpeningConnector(
+  paragraph: string,
+  operators: Array<{ normalized: string; display: string }>
+): string | null {
+  const head = normalizePortugueseToken(paragraph.trim().slice(0, 80)).replace(/^[“"'\s—–-]+/, '');
+  if (!head) return null;
+
+  for (const op of operators) {
+    if (head.startsWith(op.normalized)) {
+      const nextChar = head.charAt(op.normalized.length);
+      if (!nextChar || /[\s,;:.!?)—–-]/.test(nextChar)) {
+        return op.display;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Verifica automaticamente se D1, D2 e Conclusão iniciam com operadores
+ * argumentativos interparágrafos adequados à Competência 4 do ENEM.
+ */
+export function analyzeInterparagraphConnectors(
+  blocks: Pick<GuidedEssayDraft, 'intro' | 'dev1' | 'dev2' | 'conclusion'>
+): ParagraphConnectorStatus[] {
+  const targets: Array<'dev1' | 'dev2' | 'conclusion'> = ['dev1', 'dev2', 'conclusion'];
+
+  return targets.map((blockKey) => {
+    const spec = INTERPARAGRAPH_CONNECTOR_PATTERNS[blockKey];
+    const text = blocks[blockKey].trim();
+    if (!text) {
+      return {
+        block: blockKey,
+        label: spec.label,
+        status: 'empty',
+        matchedConnector: null,
+        suggestion: spec.suggestion,
+      };
+    }
+
+    const matched = matchOpeningConnector(text, spec.operators);
+    return {
+      block: blockKey,
+      label: spec.label,
+      status: matched ? 'ok' : 'missing',
+      matchedConnector: matched,
+      suggestion: spec.suggestion,
+    };
+  });
+}
+
+export function analyzeEssaySilently(
+  blocks: Pick<GuidedEssayDraft, 'intro' | 'dev1' | 'dev2' | 'conclusion'>
+): EssaySilentAnalysis {
+  const fullText = assembleGuidedEssay(blocks);
+  return {
+    repeatedWords: analyzeWordRepetitions(fullText),
+    connectorChecks: analyzeInterparagraphConnectors(blocks),
+  };
+}
+
+const COMPETENCY_SHORT_LABELS: Record<InepCompetencyId, string> = {
+  C1: 'Norma Culta',
+  C2: 'Tema & Repertório',
+  C3: 'Projeto de Texto',
+  C4: 'Coesão Textual',
+  C5: 'Proposta C5',
+};
+
+/**
+ * Calcula a média histórica em cada competência (C1–C5) e identifica
+ * qual delas tem a menor média para direcionar o próximo treino do estudante.
+ */
+export function computeCompetencyEvolution(
+  entries: readonly GradedEssayEntry[]
+): EssayCompetencyEvolution {
+  const sortedNewestFirst = [...entries].sort((a, b) => b.gradedAt - a.gradedAt);
+
+  const stats: CompetencyAverageStat[] = COMPETENCY_ORDER.map((id) => {
+    const meta = INEP_COMPETENCY_META[id];
+    let sum = 0;
+    let count = 0;
+    let latestScore: number | null = null;
+
+    for (const entry of sortedNewestFirst) {
+      const found = entry.correction.competencies.find((comp) => comp.id === id);
+      if (found) {
+        if (latestScore === null) {
+          latestScore = found.score;
+        }
+        sum += found.score;
+        count += 1;
+      }
+    }
+
+    return {
+      id,
+      shortLabel: COMPETENCY_SHORT_LABELS[id],
+      title: meta.title,
+      focus: meta.focus,
+      average: count > 0 ? Math.round(sum / count) : 0,
+      latestScore,
+      sampleCount: count,
+    };
+  });
+
+  const populated = stats.filter((s) => s.sampleCount > 0);
+  if (populated.length === 0) {
+    return {
+      stats,
+      weakest: null,
+      strongest: null,
+    };
+  }
+
+  let weakest = populated[0];
+  let strongest = populated[0];
+
+  for (const stat of populated.slice(1)) {
+    if (
+      stat.average < weakest.average ||
+      (stat.average === weakest.average &&
+        (stat.latestScore ?? 200) < (weakest.latestScore ?? 200))
+    ) {
+      weakest = stat;
+    }
+    if (
+      stat.average > strongest.average ||
+      (stat.average === strongest.average &&
+        (stat.latestScore ?? 0) > (strongest.latestScore ?? 0))
+    ) {
+      strongest = stat;
+    }
+  }
+
+  return {
+    stats,
+    weakest,
+    strongest,
+  };
+}
+
+export function normalizeExpressParagraphFeedback(
+  raw: unknown,
+  blockType: ExpressParagraphBlockType,
+  modelUsed?: string
+): ExpressParagraphFeedback {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawChecklist = Array.isArray(input.checklist) ? input.checklist : [];
+
+  const checklist: ExpressParagraphCheckItem[] = [];
+  for (const item of rawChecklist) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const label = clampSafeText(rec.label, '', 120);
+    if (!label) continue;
+    checklist.push({
+      label,
+      present: Boolean(rec.present),
+      detail: clampSafeText(rec.detail, '', 260),
+    });
+    if (checklist.length >= 6) break;
+  }
+
+  return {
+    blockType,
+    score: clampInepCompetencyScore(input.score),
+    summary: clampSafeText(
+      input.summary,
+      'Parágrafo analisado com foco na estrutura exigida pela banca do ENEM.',
+      500
+    ),
+    checklist,
+    pontosFortes: clampSafeText(
+      input.pontosFortes,
+      'Boa intenção comunicativa e aderência ao recorte temático proposto.',
+      500
+    ),
+    comoMelhorar: clampSafeText(
+      input.comoMelhorar,
+      'Refine a articulação entre repertório, conectivos e tese/fechamento para alcançar 200 pontos neste bloco.',
+      500
+    ),
+    versaoNota200: clampSafeText(input.versaoNota200, '', 1400),
+    modelUsed,
+  };
 }

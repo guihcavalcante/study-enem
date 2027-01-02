@@ -7,9 +7,14 @@ import {
   ESSAY_CONNECTORS,
   ESSAY_REPERTOIRES,
 } from '../data/essayResources';
+import { ESSAY_XRAY_SAMPLES } from '../data/essayXraySamples';
 import {
+  analyzeEssaySilently,
+  analyzeInterparagraphConnectors,
+  analyzeWordRepetitions,
   assembleGuidedEssay,
   clampInepCompetencyScore,
+  computeCompetencyEvolution,
   computeEssayHistoryStats,
   countCheckedC5Elements,
   countEssayWords,
@@ -17,6 +22,8 @@ import {
   estimateEssayLines,
   getEssayLengthStatus,
   normalizeEssayCorrection,
+  normalizeExpressParagraphFeedback,
+  pickRandomEssayProposal,
   splitTextIntoGuidedBlocks,
 } from './essayEngine';
 import type { GradedEssayEntry } from '../types/enem';
@@ -177,3 +184,129 @@ test('computeEssayHistoryStats summarizes best score, average, and delta accurat
   assert.equal(stats.latestDelta, 40);
   assert.equal(stats.averageScore, 853);
 });
+
+test('Raio-X Nota 1000 library has 5 complete 4-paragraph essays covering repertorio, tese, conectivo, and all 5 C5 elements', () => {
+  assert.equal(ESSAY_XRAY_SAMPLES.length, 5);
+  const years = new Set(ESSAY_XRAY_SAMPLES.map((s) => s.year));
+  assert.equal(years.size, 5);
+
+  for (const sample of ESSAY_XRAY_SAMPLES) {
+    assert.equal(sample.paragraphs.length, 4, `Essay ${sample.id} must have 4 paragraphs`);
+    const allSegments = sample.paragraphs.flatMap((p) => p.segments);
+    const highlights = new Set(allSegments.map((seg) => seg.highlight).filter(Boolean));
+    assert.ok(highlights.has('repertorio'), `${sample.id} missing repertorio`);
+    assert.ok(highlights.has('tese'), `${sample.id} missing tese`);
+    assert.ok(highlights.has('conectivo'), `${sample.id} missing conectivo`);
+    assert.ok(highlights.has('c5'), `${sample.id} missing c5`);
+
+    const c5Segments = allSegments.filter((seg) => seg.highlight === 'c5');
+    assert.equal(c5Segments.length, 5, `${sample.id} must annotate all 5 C5 elements`);
+  }
+});
+
+test('analyzeWordRepetitions flags significant >4-char words repeated 3+ times while ignoring short words and stopwords', () => {
+  const sampleText =
+    'A sociedade brasileira enfrenta desafios na sociedade contemporânea porque a sociedade ainda negligencia a educação. Embora o governo atue, portanto, sobre e entre os dados, o governo precisa rever o modelo porque o governo falha na fiscalização.';
+
+  const alerts = analyzeWordRepetitions(sampleText);
+  const words = alerts.map((a) => a.normalized);
+
+  assert.ok(words.includes('sociedade'), 'Expected sociedade (3x) to be flagged');
+  assert.ok(words.includes('governo'), 'Expected governo (3x) to be flagged');
+  assert.ok(!words.includes('porque'), 'Stopword porque should be ignored');
+  assert.ok(!words.includes('sobre'), 'Stopword sobre should be ignored');
+  assert.ok(!words.includes('entre'), 'Stopword entre should be ignored');
+  assert.ok(!words.includes('ainda'), 'Stopword ainda should be ignored');
+  assert.equal(alerts.find((a) => a.normalized === 'sociedade')?.count, 3);
+});
+
+test('analyzeInterparagraphConnectors checks D1, D2, and Conclusão openings accurately', () => {
+  const checks = analyzeInterparagraphConnectors({
+    intro: 'A Constituição Federal garante direitos sociais a todos os cidadãos.',
+    dev1: 'Em primeiro plano, observa-se a omissão estatal no financiamento público.',
+    dev2: 'A falta de debate escolar também amplia o problema no cotidiano.',
+    conclusion: '',
+  });
+
+  assert.equal(checks.find((c) => c.block === 'dev1')?.status, 'ok');
+  assert.equal(checks.find((c) => c.block === 'dev1')?.matchedConnector, 'Em primeiro plano');
+  assert.equal(checks.find((c) => c.block === 'dev2')?.status, 'missing');
+  assert.equal(checks.find((c) => c.block === 'conclusion')?.status, 'empty');
+
+  const fullOk = analyzeEssaySilently({
+    intro: 'A educação básica é fundamental.',
+    dev1: 'Primeiramente, cumpre analisar o subfinanciamento histórico.',
+    dev2: 'Ademais, a desigualdade digital aprofunda o abismo entre estudantes.',
+    conclusion: 'Portanto, cabe ao Ministério da Educação ampliar o investimento.',
+  });
+  assert.ok(fullOk.connectorChecks.every((c) => c.status === 'ok'));
+});
+
+test('computeCompetencyEvolution computes C1..C5 averages and flags lowest-average competency', () => {
+  const mkEntry = (
+    id: string,
+    gradedAt: number,
+    scores: [number, number, number, number, number]
+  ): GradedEssayEntry => ({
+    id,
+    proposalId: 'p1',
+    theme: 'Tema ENEM',
+    essayTitle: '',
+    axisLabel: 'Sociedade',
+    mode: 'guided',
+    essayText: 'Texto',
+    wordCount: 240,
+    estimatedLines: 26,
+    gradedAt,
+    correction: {
+      totalScore: scores.reduce((a, b) => a + b, 0),
+      generalSummary: 'Resumo',
+      competencies: (['C1', 'C2', 'C3', 'C4', 'C5'] as const).map((compId, idx) => ({
+        id: compId,
+        title: compId,
+        score: scores[idx] as 0 | 40 | 80 | 120 | 160 | 200,
+        acertos: 'ok',
+        comoChegar200: 'melhorar',
+      })),
+      rewrites: [],
+    },
+  });
+
+  const evolution = computeCompetencyEvolution([
+    mkEntry('e1', 1000, [160, 200, 160, 160, 120]),
+    mkEntry('e2', 2000, [160, 200, 160, 200, 120]),
+  ]);
+
+  assert.equal(evolution.weakest?.id, 'C5');
+  assert.equal(evolution.weakest?.average, 120);
+  assert.equal(evolution.strongest?.id, 'C2');
+  assert.equal(evolution.strongest?.average, 200);
+  assert.equal(evolution.stats.find((s) => s.id === 'C4')?.average, 180);
+});
+
+test('normalizeExpressParagraphFeedback snaps INEP score and preserves checklist items', () => {
+  const feedback = normalizeExpressParagraphFeedback(
+    {
+      score: 158,
+      summary: 'Boa proposta com 4 de 5 elementos.',
+      checklist: [
+        { label: 'Agente', present: true, detail: 'Ministério da Educação' },
+        { label: 'Detalhamento', present: false, detail: 'Faltou especificar o agente ou o meio.' },
+      ],
+      pontosFortes: 'Clareza na ação proposta.',
+      comoMelhorar: 'Adicione um aposto explicativo detalhando o agente.',
+      versaoNota200: 'Portanto, urge que o Ministério da Educação — órgão gestor do ensino nacional — promova...',
+    },
+    'c5',
+    'gemini-3.1-flash-lite'
+  );
+
+  assert.equal(feedback.score, 160);
+  assert.equal(feedback.blockType, 'c5');
+  assert.equal(feedback.checklist.length, 2);
+  assert.equal(feedback.checklist[1].present, false);
+
+  const drawn = pickRandomEssayProposal(CURATED_ESSAY_PROPOSALS[0].id);
+  assert.notEqual(drawn.id, CURATED_ESSAY_PROPOSALS[0].id);
+});
+

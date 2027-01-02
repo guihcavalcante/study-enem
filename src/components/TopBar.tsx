@@ -2,6 +2,7 @@ import { Cloud, Loader2, LogOut, Menu, Moon, Sun } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { ActiveView } from '../types/enem';
 import type { ThemeMode } from '../utils/theme';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -81,8 +82,10 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Right: Minimal Theme Toggle + Cloud Account */}
+        {/* Right: Minimal Install Action + Theme Toggle + Cloud Account */}
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton variant="topbar" />
+
           <button
             type="button"
             onClick={onToggleTheme}

@@ -42,4 +42,8 @@ export function applyThemeToDocument(mode: ThemeMode): void {
     root.classList.remove('dark');
     root.style.colorScheme = 'light';
   }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', mode === 'dark' ? '#0D0F13' : '#F8F7F4');
+  }
 }

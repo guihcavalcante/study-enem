@@ -493,6 +493,94 @@ export interface GradedEssayEntry {
   correction: EssayCorrectionResult;
 }
 
+export type EssayXrayHighlightType = 'repertorio' | 'tese' | 'conectivo' | 'c5';
+
+export interface EssayXraySegment {
+  text: string;
+  highlight?: EssayXrayHighlightType;
+  tag?: string;
+  comment?: string;
+}
+
+export interface EssayXrayParagraph {
+  role: 'intro' | 'dev1' | 'dev2' | 'conclusion';
+  label: string;
+  segments: EssayXraySegment[];
+}
+
+export interface EssayXraySample {
+  id: string;
+  year: number;
+  theme: string;
+  axisLabel: string;
+  candidateLabel: string;
+  structureSummary: string;
+  paragraphs: EssayXrayParagraph[];
+}
+
+export interface RepeatedWordAlert {
+  normalized: string;
+  word: string;
+  count: number;
+}
+
+export type ConnectorCheckStatus = 'empty' | 'ok' | 'missing';
+
+export interface ParagraphConnectorStatus {
+  block: 'dev1' | 'dev2' | 'conclusion';
+  label: string;
+  status: ConnectorCheckStatus;
+  matchedConnector: string | null;
+  suggestion: string;
+}
+
+export interface EssaySilentAnalysis {
+  repeatedWords: RepeatedWordAlert[];
+  connectorChecks: ParagraphConnectorStatus[];
+}
+
+export type ExpressParagraphBlockType = 'intro' | 'development' | 'c5';
+
+export interface ExpressParagraphCheckItem {
+  label: string;
+  present: boolean;
+  detail: string;
+}
+
+export interface ExpressParagraphFeedback {
+  blockType: ExpressParagraphBlockType;
+  score: InepCompetencyScore;
+  summary: string;
+  checklist: ExpressParagraphCheckItem[];
+  pontosFortes: string;
+  comoMelhorar: string;
+  versaoNota200: string;
+  modelUsed?: string;
+}
+
+export interface HandwrittenTranscriptionResult {
+  essayTitle: string;
+  transcribedText: string;
+  legibilityNote: string;
+  modelUsed?: string;
+}
+
+export interface CompetencyAverageStat {
+  id: InepCompetencyId;
+  shortLabel: string;
+  title: string;
+  focus: string;
+  average: number;
+  latestScore: number | null;
+  sampleCount: number;
+}
+
+export interface EssayCompetencyEvolution {
+  stats: CompetencyAverageStat[];
+  weakest: CompetencyAverageStat | null;
+  strongest: CompetencyAverageStat | null;
+}
+
 export type StudyNoteCategory = 'vocabulario' | 'conceito' | 'pegadinha' | 'insight';
 
 export interface StudyNoteQuestionContext {

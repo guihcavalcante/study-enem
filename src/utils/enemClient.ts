@@ -28,7 +28,10 @@ import {
   saveSharedLessonToFirestore,
   writeCachedDiagnosisLocal,
 } from './sharedCache';
-import { normalizeEssayCorrection } from './essayEngine';
+import {
+  normalizeEssayCorrection,
+  normalizeExpressParagraphFeedback,
+} from './essayEngine';
 import type {
   AlternativeLetter,
   ConcreteDiscipline,
@@ -38,7 +41,10 @@ import type {
   EnemExamSummary,
   EnemQuestion,
   EssayCorrectionResult,
+  ExpressParagraphBlockType,
+  ExpressParagraphFeedback,
   FeynmanEvaluation,
+  HandwrittenTranscriptionResult,
   MasteryTrail,
   QuestionClassification,
   QuestionsApiResponse,
@@ -1750,6 +1756,230 @@ Retorne estritamente em JSON:
   }
 }
 
+const EXPRESS_BLOCK_SPECS: Record<
+  ExpressParagraphBlockType,
+  {
+    name: string;
+    rubric: string;
+    checklistItems: string[];
+  }
+> = {
+  intro: {
+    name: 'Introdução (Bloco 01)',
+    rubric:
+      'Avalie: (1) Repertório sociocultural produtivo ou contextualização legitimada; (2) Apresentação explícita do recorte temático na realidade brasileira; (3) Tese clara anunciando dois argumentos/causas (D1 e D2); (4) Fluidez e norma culta (C1/C2/C3).',
+    checklistItems: [
+      'Contextualização / Repertório produtivo',
+      'Recorte temático explícito',
+      'Tese clara com projeto de texto (A1 + A2)',
+      'Norma culta e coesão intraparágrafo',
+    ],
+  },
+  development: {
+    name: 'Parágrafo de Desenvolvimento (D1 ou D2)',
+    rubric:
+      'Avalie: (1) Conectivo interparágrafo adequado na abertura (C4); (2) Tópico frasal objetivo anunciando o argumento; (3) Repertório legitimado e articulado ao argumento (C2); (4) Aprofundamento autoral de causa e consequência sem lacunas (C3); (5) Fechamento crítico do parágrafo.',
+    checklistItems: [
+      'Conectivo interparágrafo na abertura (C4)',
+      'Tópico frasal claro',
+      'Repertório ou comprovação articulada (C2)',
+      'Análise crítica de causa/consequência (C3)',
+    ],
+  },
+  c5: {
+    name: 'Conclusão & Proposta de Intervenção (Competência 5)',
+    rubric:
+      'Avalie rigorosamente a Competência 5 e a coesão conclusiva: (1) Conectivo conclusivo na abertura (Portanto, Logo, Dessa forma...); (2) Presença explícita dos 5 elementos da C5: Agente, Ação, Meio/Modo, Efeito/Finalidade e Detalhamento válido; (3) Respeito aos direitos humanos e coerência com o tema.',
+    checklistItems: [
+      'Conectivo conclusivo (C4)',
+      'Agente (Quem executa)',
+      'Ação (O que será feito)',
+      'Meio / Modo (Como será feito)',
+      'Efeito / Finalidade (Para quê)',
+      'Detalhamento (Explicação extra de um elemento)',
+    ],
+  },
+};
 
+/**
+ * Correção focada para o Modo "Treino Express de Parágrafo" (10 minutos).
+ * Prioriza `gemini-3.1-flash-lite` com fallback automático para `gemini-3.8-flash`.
+ */
+export async function gradeExpressParagraphWithGemini(params: {
+  theme: string;
+  blockType: ExpressParagraphBlockType;
+  paragraphText: string;
+  motivatingSummary?: string;
+}): Promise<ExpressParagraphFeedback> {
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" no topo para corrigir seu parágrafo.'
+    );
+  }
 
+  const spec = EXPRESS_BLOCK_SPECS[params.blockType];
+  const prompt = `Você é um corretor sênior da banca do ENEM (INEP) avaliando um TREINO EXPRESS DE PARÁGRAFO ISOLADO.
 
+TIPO DE PARÁGRAFO TREINADO: ${spec.name}
+TEMA SORTEADO: "${params.theme.trim()}"
+${params.motivatingSummary ? `\nTEXTOS MOTIVADORES:\n${params.motivatingSummary}\n` : ''}
+PARÁGRAFO ESCRITO PELO ESTUDANTE:
+"""
+${params.paragraphText.trim()}
+"""
+
+CRITÉRIOS DESTE BLOCO:
+${spec.rubric}
+
+ITENS OBRIGATÓRIOS PARA O ARRAY "checklist" (retorne exatamente estes itens, marcando present=true ou false com 1 frase curta em detail):
+${spec.checklistItems.map((item, idx) => `${idx + 1}. ${item}`).join('\n')}
+
+REGRAS DE NOTA:
+- "score" deve ser EXATAMENTE um valor da escala INEP de 0 a 200: 0, 40, 80, 120, 160 ou 200.
+- "summary": 1 a 2 frases objetivas resumindo o nível do parágrafo.
+- "pontosFortes": o que já está no padrão Nota 1000 neste parágrafo.
+- "comoMelhorar": o ajuste mais cirúrgico para subir para 200 pontos neste bloco.
+- "versaoNota200": reescreva o parágrafo do aluno preservando a ideia central dele, elevando-o ao padrão Nota 200 (6 a 8 linhas bem articuladas).`;
+
+  try {
+    const response = await generateWithModelFallback(
+      ai,
+      {
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Você é um corretor especialista em Redação ENEM (INEP). Avalie exclusivamente o parágrafo enviado com rigor técnico, clareza e empatia. Responda estritamente em JSON válido em português do Brasil.',
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              score: { type: Type.INTEGER },
+              summary: { type: Type.STRING },
+              checklist: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    present: { type: Type.BOOLEAN },
+                    detail: { type: Type.STRING },
+                  },
+                  required: ['label', 'present', 'detail'],
+                },
+              },
+              pontosFortes: { type: Type.STRING },
+              comoMelhorar: { type: Type.STRING },
+              versaoNota200: { type: Type.STRING },
+            },
+            required: [
+              'score',
+              'summary',
+              'checklist',
+              'pontosFortes',
+              'comoMelhorar',
+              'versaoNota200',
+            ],
+          },
+        },
+      },
+      { models: DIAGNOSTIC_MODEL_CHAIN }
+    );
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as unknown;
+    return normalizeExpressParagraphFeedback(parsed, params.blockType, DIAGNOSTIC_MODEL_CHAIN[0]);
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
+
+/**
+ * Transcrição Multimodal de Foto da Redação Escrita à Mão via Visão Gemini.
+ * Prioriza `gemini-3.1-flash-lite` com fallback automático para `gemini-3.8-flash`.
+ */
+export async function transcribeHandwrittenEssayWithGemini(params: {
+  imageBase64: string;
+  mimeType: string;
+  theme?: string;
+}): Promise<HandwrittenTranscriptionResult> {
+  const ai = createStaticGeminiClient();
+  if (!ai) {
+    throw new Error(
+      'Nenhuma chave da API do Gemini disponível no momento. Clique em "Chave IA" no topo para ler e corrigir fotos do caderno.'
+    );
+  }
+
+  const prompt = `Transcreva com máxima fidelidade a redação escrita à mão presente na imagem (folha de caderno ou folha de redação estilo ENEM).
+${params.theme ? `Tema esperado da proposta: "${params.theme.trim()}"\n` : ''}
+REGRAS DE TRANSCRIÇÃO FIEL PARA CORREÇÃO INEP:
+1. Transcreva EXATAMENTE o que o estudante escreveu — NÃO corrija erros de ortografia, acentuação, pontuação ou concordância durante a transcrição (pois a banca precisa avaliar a C1 real do estudante).
+2. Preserve a divisão real de parágrafos separando cada parágrafo com uma linha em branco (\\n\\n). Una palavras quebradas por translineação (hífen no fim da linha do caderno) em sua forma normal.
+3. Ignore números de linhas na margem, cabeçalhos impressos da folha ou rasuras riscadas.
+4. Se houver um título claro centralizado no topo da redação, coloque-o em "essayTitle"; caso contrário retorne string vazia "".
+5. Em "legibilityNote", escreva uma observação curta (1 frase) apenas se houver algum trecho borrado, cortado ou de difícil leitura; se a foto estiver legível, retorne string vazia "".
+6. Se a imagem não contiver texto manuscrito ou redação legível, retorne "transcribedText" vazio e explique em "legibilityNote".`;
+
+  try {
+    const response = await generateWithModelFallback(
+      ai,
+      {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  data: params.imageBase64,
+                  mimeType: params.mimeType,
+                },
+              },
+              {
+                text: prompt,
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction:
+            'Você é um transcritor óptico especializado em manuscritos escolares em português do Brasil (folhas de redação ENEM). Transcreva com fidelidade literal sem alterar erros gramaticais do estudante. Responda estritamente em JSON válido.',
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              essayTitle: { type: Type.STRING },
+              transcribedText: { type: Type.STRING },
+              legibilityNote: { type: Type.STRING },
+            },
+            required: ['essayTitle', 'transcribedText', 'legibilityNote'],
+          },
+        },
+      },
+      { models: DIAGNOSTIC_MODEL_CHAIN }
+    );
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<HandwrittenTranscriptionResult>;
+    const transcribedText =
+      typeof parsed.transcribedText === 'string' ? parsed.transcribedText.trim() : '';
+    const essayTitle = typeof parsed.essayTitle === 'string' ? parsed.essayTitle.trim() : '';
+    const legibilityNote =
+      typeof parsed.legibilityNote === 'string' ? parsed.legibilityNote.trim() : '';
+
+    if (!transcribedText) {
+      throw new Error(
+        legibilityNote ||
+          'Não foi possível identificar uma redação legível nessa foto. Tente fotografar a folha inteira em local iluminado.'
+      );
+    }
+
+    return {
+      essayTitle: essayTitle.slice(0, 140),
+      transcribedText,
+      legibilityNote: legibilityNote.slice(0, 280),
+      modelUsed: DIAGNOSTIC_MODEL_CHAIN[0],
+    };
+  } catch (err) {
+    throw new Error(formatGeminiError(err));
+  }
+}
